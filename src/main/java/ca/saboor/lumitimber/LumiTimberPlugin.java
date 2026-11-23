@@ -28,6 +28,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     private Settings settings;
     private PlacedBlocks placed;
     private TimberAnimation animation;
+    private volatile BedrockPrototype bedrockPrototype;
+    private final BedrockTreeRenderer bedrockTrees = new BedrockTreeRenderer(this);
+    private final BedrockTintDiagnostic bedrockTint = new BedrockTintDiagnostic(this);
     private NamespacedKey toggleKey;
     private NamespacedKey lastChopKey;
     private final Set<Location> protectedSaplings = ConcurrentHashMap.newKeySet();
@@ -48,6 +51,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         toggleKey = new NamespacedKey(this, "disabled");
         lastChopKey = new NamespacedKey(this, "last_chop");
         animation = new TimberAnimation(this);
+        bedrockPrototype = new BedrockPrototype(this);
 
         getServer().getPluginManager().registerEvents(this, this);
 
@@ -67,9 +71,12 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @Override
     public void onDisable() {
+        bedrockTint.close();
+        if (bedrockPrototype != null) bedrockPrototype.close();
         if (animation != null) {
             animation.close();
         }
+        bedrockTrees.close();
         protectedSaplings.clear();
     }
 
@@ -547,6 +554,32 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String action = args.length == 0 ? "toggle" : args[0].toLowerCase(Locale.ROOT);
 
+        if (action.equals("bedrocktinttest")) {
+            if (!sender.hasPermission("lumitimber.bedrocktest")) {
+                sender.sendMessage(Component.text("You do not have permission to run the tint diagnostic.", NamedTextColor.RED));
+            } else if (sender instanceof Player player) {
+                bedrockTint.spawn(player);
+            } else {
+                sender.sendMessage(Component.text("Run the tint diagnostic as a Bedrock player.", NamedTextColor.RED));
+            }
+            return true;
+        }
+
+        if (action.equals("bedrocktest")) {
+            if (!sender.hasPermission("lumitimber.bedrocktest")) {
+                sender.sendMessage(Component.text("You do not have permission to run the Bedrock prototype.", NamedTextColor.RED));
+            } else if (sender instanceof Player player) {
+                if (bedrockPrototype.spawn(player)) {
+                    sender.sendMessage(Component.text("Oak-log prototype spawned ahead of you; it falls south (+Z).", NamedTextColor.GREEN));
+                } else {
+                    sender.sendMessage(Component.text("Wait for your previous prototype to finish.", NamedTextColor.YELLOW));
+                }
+            } else {
+                sender.sendMessage(Component.text("Run the prototype as a player.", NamedTextColor.RED));
+            }
+            return true;
+        }
+
         if (action.equals("reload")) {
             if (!sender.hasPermission("lumitimber.reload")) {
                 sender.sendMessage(Component.text("You do not have permission to reload LumiTimber.", NamedTextColor.RED));
@@ -584,7 +617,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             return true;
         }
 
-        sender.sendMessage(Component.text("Usage: /" + label + " [toggle|reload]", NamedTextColor.RED));
+        sender.sendMessage(Component.text("Usage: /" + label + " [toggle|reload|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
         return true;
     }
 
@@ -596,8 +629,43 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (sender.hasPermission("lumitimber.reload")) {
             options.add("reload");
         }
+        if (sender.hasPermission("lumitimber.bedrocktest")) options.add("bedrocktest");
+        if (sender.hasPermission("lumitimber.bedrocktest")) options.add("bedrocktinttest");
         String prefix = args[0].toLowerCase(Locale.ROOT);
         return options.stream().filter(s -> s.startsWith(prefix)).toList();
+    }
+
+    /** Called reflectively by the optional Geyser-Spigot extension, on Geyser's thread. */
+    public boolean isBedrockPrototype(UUID uuid) {
+        return bedrockPrototype != null && bedrockPrototype.contains(uuid);
+    }
+
+    /** Acknowledges translation so the test command can diagnose an absent bridge. */
+    public void acknowledgeBedrockPrototype(UUID uuid) {
+        BedrockPrototype prototype = bedrockPrototype;
+        if (prototype != null) prototype.acknowledge(uuid);
+    }
+
+    public void installBedrockTreeBridge(java.util.function.BiConsumer<UUID, float[]> updater,
+                                       java.util.function.Predicate<UUID> players, Set<String> materials) {
+        bedrockTrees.install(updater, players, materials);
+    }
+
+    public int bedrockTreeBridgeVersion() { return 3; }
+    public Object[] bedrockTreeSnapshot(UUID uuid) { return bedrockTrees.snapshot(uuid); }
+    public Object[] bedrockTintProbeSnapshot(UUID uuid) { return bedrockTint.snapshot(uuid); }
+    public void acknowledgeBedrockTintProbe(UUID uuid) { bedrockTint.acknowledge(uuid); }
+    public boolean isBedrockTreeDisplay(UUID uuid) { return bedrockTrees.isJavaDisplay(uuid); }
+    BedrockTreeRenderer bedrockTrees() { return bedrockTrees; }
+
+    @EventHandler
+    public void onBedrockViewerJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+        getServer().getScheduler().runTask(this, () -> bedrockTrees.show(event.getPlayer()));
+    }
+
+    @EventHandler
+    public void onBedrockViewerWorld(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        bedrockTrees.show(event.getPlayer());
     }
 }
 

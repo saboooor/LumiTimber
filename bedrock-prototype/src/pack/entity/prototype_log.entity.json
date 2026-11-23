@@ -1,0 +1,31 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "lumitimber:prototype_log",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "bark": "textures/blocks/log_oak",
+        "ends": "textures/blocks/log_oak_top"
+      },
+      "geometry": {
+        "bark": "geometry.lumitimber.prototype_bark",
+        "ends": "geometry.lumitimber.prototype_ends"
+      },
+      "animations": {
+        "fall": "animation.lumitimber.prototype_fall"
+      },
+      "scripts": {
+        "animate": [
+          "fall"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.lumitimber.prototype_bark",
+        "controller.render.lumitimber.prototype_ends"
+      ]
+    }
+  }
+}

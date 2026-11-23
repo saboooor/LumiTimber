@@ -1,0 +1,41 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "lumitimber:pale_moss_carpet",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "bark": "textures/blocks/pale_moss_block",
+        "ends": "textures/blocks/pale_moss_block"
+      },
+      "geometry": {
+        "bark": "geometry.lumitimber.tree_carpet_bark",
+        "ends": "geometry.lumitimber.tree_carpet_ends"
+      },
+      "animations": {
+        "transform": "animation.lumitimber.tree_transform"
+      },
+      "scripts": {
+        "initialize": [
+          "variable.rx = query.property('lumitimber:rx');",
+          "variable.ry = query.property('lumitimber:ry');",
+          "variable.rz = query.property('lumitimber:rz');"
+        ],
+        "pre_animation": [
+          "variable.rx = math.lerp(variable.rx, query.property('lumitimber:rx'), math.clamp(query.delta_time * 40.0, 0.0, 1.0));",
+          "variable.ry = math.lerp(variable.ry, query.property('lumitimber:ry'), math.clamp(query.delta_time * 40.0, 0.0, 1.0));",
+          "variable.rz = math.lerp(variable.rz, query.property('lumitimber:rz'), math.clamp(query.delta_time * 40.0, 0.0, 1.0));"
+        ],
+        "animate": [
+          "transform"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.lumitimber.tree_bark",
+        "controller.render.lumitimber.tree_ends"
+      ]
+    }
+  }
+}

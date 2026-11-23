@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "LumiTimber Bedrock Prototype",
+    "description": "LumiTimber whole-tree Bedrock renderer and oak-log diagnostic.",
+    "uuid": "12519d74-90aa-470a-a1ce-07c225fcb3bd",
+    "version": [
+      0,
+      2,
+      10
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      0
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "9f363d6e-d29a-4c9e-b44c-dd0c7b9384c6",
+      "version": [
+        0,
+        2,
+        10
+      ]
+    }
+  ]
+}

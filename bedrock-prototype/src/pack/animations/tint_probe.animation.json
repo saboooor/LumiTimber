@@ -1,0 +1,17 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.lumitimber.tint_probe_height": {
+      "loop": true,
+      "bones": {
+        "axis": {
+          "scale": [
+            1.0,
+            "query.has_property('lumitimber:tint_r') ? (query.property('lumitimber:tint_r') < 0.99 ? 1.0 : 0.25) : 0.25",
+            1.0
+          ]
+        }
+      }
+    }
+  }
+}

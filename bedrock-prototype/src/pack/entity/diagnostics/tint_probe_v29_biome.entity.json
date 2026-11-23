@@ -1,0 +1,43 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "lumitimber:tint_probe_v29_biome",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "bark": "textures/blocks/leaves_oak",
+        "ends": "textures/blocks/leaves_oak"
+      },
+      "geometry": {
+        "bark": "geometry.lumitimber.tree_cube_bark",
+        "ends": "geometry.lumitimber.tree_cube_ends"
+      },
+      "animations": {
+        "transform": "animation.lumitimber.tree_transform",
+        "height": "animation.lumitimber.tint_probe_height"
+      },
+      "scripts": {
+        "initialize": [
+          "variable.rx = 0;",
+          "variable.ry = 0;",
+          "variable.rz = 0;"
+        ],
+        "animate": [
+          "transform",
+          "height"
+        ],
+        "pre_animation": [
+          "variable.tint_r = query.property('lumitimber:tint_r');",
+          "variable.tint_g = query.property('lumitimber:tint_g');",
+          "variable.tint_b = query.property('lumitimber:tint_b');"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.lumitimber.probe_biome_bark",
+        "controller.render.lumitimber.probe_biome_ends"
+      ]
+    }
+  }
+}

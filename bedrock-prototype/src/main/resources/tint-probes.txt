@@ -1,0 +1,6 @@
+tint_probe_v29_fixed
+tint_probe_v29_biome
+tint_probe_v29_overlay
+tint_probe_v29_solid
+tint_probe_v29_biome_overlay
+tint_probe_v29_dye

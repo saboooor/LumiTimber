@@ -4,6 +4,7 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -30,6 +31,7 @@ final class TimberAnimation implements AutoCloseable {
         final BlockDisplay display;
         final Vector3f initialOffset;
         final Piece piece;
+        ArmorStand bedrockCarrier;
 
         DisplayPiece(BlockDisplay display, Vector3f initialOffset, Piece piece) {
             this.display = display;
@@ -84,7 +86,7 @@ final class TimberAnimation implements AutoCloseable {
 
             // Handle rebound bounce phase after ground impact
             if (impactTriggered) {
-                bounceTicks += 2;
+                bounceTicks += 1;
                 // Rebound arc: brief slight rebound upwards (~4.5 degrees) then settle back down
                 float bounceAngleOffset = (float) Math.toRadians(4.5);
                 float currentAngle;
@@ -110,11 +112,11 @@ final class TimberAnimation implements AutoCloseable {
                     return;
                 }
 
-                applyTransform(currentQ, 2);
+                applyTransform(currentQ, 1);
                 return;
             }
 
-            ageTicks += 2;
+            ageTicks += 1;
 
             // Wood creaking and strain sounds as the tree bends and tilts under gravity
             if (settings.sounds()) {
@@ -169,10 +171,11 @@ final class TimberAnimation implements AutoCloseable {
                 return;
             }
 
-            applyTransform(currentQ, 2);
+            applyTransform(currentQ, 1);
         }
 
         private void triggerImpact(Quaternionf impactQ, float currentAngle) {
+            applyTransform(impactQ, 1);
             applyImpactEffects(impactQ);
             applyImpactDamage(impactQ);
             applyDominoImpact(impactQ);
@@ -280,6 +283,7 @@ final class TimberAnimation implements AutoCloseable {
                 dp.display.setInterpolationDelay(0);
                 dp.display.setInterpolationDuration(interpolationDuration);
                 dp.display.setTransformation(transform);
+                plugin.bedrockTrees().update(dp.bedrockCarrier, dp.initialOffset, q);
             }
         }
 
@@ -347,7 +351,7 @@ final class TimberAnimation implements AutoCloseable {
     TimberAnimation(LumiTimberPlugin plugin) {
         this.plugin = plugin;
         this.tag = new NamespacedKey(plugin, "animation_display");
-        this.ticker = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1L, 2L);
+        this.ticker = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
 
     void play(List<Piece> pieces, Location origin, Vector direction, Player player, Settings settings, int chainDepth, Runnable onComplete) {
@@ -427,7 +431,13 @@ final class TimberAnimation implements AutoCloseable {
                     d.setShadowRadius(0.0f);
                     d.setTransformation(new Transformation(offset, rotIdentity, scaleOne, rotIdentity));
                 });
-                displayPieces.add(new DisplayPiece(display, offset, piece));
+                DisplayPiece displayed = new DisplayPiece(display, offset, piece);
+                displayPieces.add(displayed);
+                try {
+                    displayed.bedrockCarrier = plugin.bedrockTrees().spawn(pivot, piece.source(), piece.data(), offset, display.getUniqueId());
+                } catch (RuntimeException e) {
+                    plugin.getLogger().warning("Failed to spawn Bedrock timber carrier: " + e.getMessage());
+                }
             } catch (RuntimeException e) {
                 plugin.getLogger().warning("Failed to spawn BlockDisplay for timber piece: " + e.getMessage());
                 dropLoot(piece.drops(), piece.source(), player, settings);
@@ -507,6 +517,7 @@ final class TimberAnimation implements AutoCloseable {
 
             dropLoot(dp.piece.drops(), dropLoc, fall.player, fall.settings);
             dp.display.remove();
+            plugin.bedrockTrees().remove(dp.bedrockCarrier, dp.display.getUniqueId());
         }
 
         if (fall.onComplete != null) {
@@ -564,6 +575,7 @@ final class TimberAnimation implements AutoCloseable {
     void clean(Chunk chunk) {
         for (Entity entity : chunk.getEntities()) {
             if (owns(entity)) {
+                if (plugin.bedrockTrees().owns(entity.getUniqueId())) continue;
                 boolean isActive = false;
                 for (ActiveTreeFall fall : active.values()) {
                     for (DisplayPiece dp : fall.pieces) {

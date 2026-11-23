@@ -1,0 +1,342 @@
+{
+  "oak_log": {
+    "bark": "textures/blocks/log_oak",
+    "ends": "textures/blocks/log_oak_top",
+    "shape": "cube"
+  },
+  "oak_wood": {
+    "bark": "textures/blocks/log_oak",
+    "ends": "textures/blocks/log_oak",
+    "shape": "cube"
+  },
+  "stripped_oak_log": {
+    "bark": "textures/blocks/stripped_oak_log",
+    "ends": "textures/blocks/stripped_oak_log_top",
+    "shape": "cube"
+  },
+  "stripped_oak_wood": {
+    "bark": "textures/blocks/stripped_oak_log",
+    "ends": "textures/blocks/stripped_oak_log",
+    "shape": "cube"
+  },
+  "oak_leaves": {
+    "bark": "textures/blocks/leaves_oak",
+    "ends": "textures/blocks/leaves_oak",
+    "shape": "cube",
+    "tint": [
+      0.568627,
+      0.741176,
+      0.34902
+    ]
+  },
+  "spruce_log": {
+    "bark": "textures/blocks/log_spruce",
+    "ends": "textures/blocks/log_spruce_top",
+    "shape": "cube"
+  },
+  "spruce_wood": {
+    "bark": "textures/blocks/log_spruce",
+    "ends": "textures/blocks/log_spruce",
+    "shape": "cube"
+  },
+  "stripped_spruce_log": {
+    "bark": "textures/blocks/stripped_spruce_log",
+    "ends": "textures/blocks/stripped_spruce_log_top",
+    "shape": "cube"
+  },
+  "stripped_spruce_wood": {
+    "bark": "textures/blocks/stripped_spruce_log",
+    "ends": "textures/blocks/stripped_spruce_log",
+    "shape": "cube"
+  },
+  "spruce_leaves": {
+    "bark": "textures/blocks/leaves_spruce",
+    "ends": "textures/blocks/leaves_spruce",
+    "shape": "cube",
+    "tint": [
+      0.380392,
+      0.6,
+      0.380392
+    ]
+  },
+  "birch_log": {
+    "bark": "textures/blocks/log_birch",
+    "ends": "textures/blocks/log_birch_top",
+    "shape": "cube"
+  },
+  "birch_wood": {
+    "bark": "textures/blocks/log_birch",
+    "ends": "textures/blocks/log_birch",
+    "shape": "cube"
+  },
+  "stripped_birch_log": {
+    "bark": "textures/blocks/stripped_birch_log",
+    "ends": "textures/blocks/stripped_birch_log_top",
+    "shape": "cube"
+  },
+  "stripped_birch_wood": {
+    "bark": "textures/blocks/stripped_birch_log",
+    "ends": "textures/blocks/stripped_birch_log",
+    "shape": "cube"
+  },
+  "birch_leaves": {
+    "bark": "textures/blocks/leaves_birch",
+    "ends": "textures/blocks/leaves_birch",
+    "shape": "cube",
+    "tint": [
+      0.501961,
+      0.654902,
+      0.333333
+    ]
+  },
+  "jungle_log": {
+    "bark": "textures/blocks/log_jungle",
+    "ends": "textures/blocks/log_jungle_top",
+    "shape": "cube"
+  },
+  "jungle_wood": {
+    "bark": "textures/blocks/log_jungle",
+    "ends": "textures/blocks/log_jungle",
+    "shape": "cube"
+  },
+  "stripped_jungle_log": {
+    "bark": "textures/blocks/stripped_jungle_log",
+    "ends": "textures/blocks/stripped_jungle_log_top",
+    "shape": "cube"
+  },
+  "stripped_jungle_wood": {
+    "bark": "textures/blocks/stripped_jungle_log",
+    "ends": "textures/blocks/stripped_jungle_log",
+    "shape": "cube"
+  },
+  "jungle_leaves": {
+    "bark": "textures/blocks/leaves_jungle",
+    "ends": "textures/blocks/leaves_jungle",
+    "shape": "cube",
+    "tint": [
+      0.568627,
+      0.741176,
+      0.34902
+    ]
+  },
+  "acacia_log": {
+    "bark": "textures/blocks/log_acacia",
+    "ends": "textures/blocks/log_acacia_top",
+    "shape": "cube"
+  },
+  "acacia_wood": {
+    "bark": "textures/blocks/log_acacia",
+    "ends": "textures/blocks/log_acacia",
+    "shape": "cube"
+  },
+  "stripped_acacia_log": {
+    "bark": "textures/blocks/stripped_acacia_log",
+    "ends": "textures/blocks/stripped_acacia_log_top",
+    "shape": "cube"
+  },
+  "stripped_acacia_wood": {
+    "bark": "textures/blocks/stripped_acacia_log",
+    "ends": "textures/blocks/stripped_acacia_log",
+    "shape": "cube"
+  },
+  "acacia_leaves": {
+    "bark": "textures/blocks/leaves_acacia",
+    "ends": "textures/blocks/leaves_acacia",
+    "shape": "cube",
+    "tint": [
+      0.568627,
+      0.741176,
+      0.34902
+    ]
+  },
+  "dark_oak_log": {
+    "bark": "textures/blocks/log_big_oak",
+    "ends": "textures/blocks/log_big_oak_top",
+    "shape": "cube"
+  },
+  "dark_oak_wood": {
+    "bark": "textures/blocks/log_big_oak",
+    "ends": "textures/blocks/log_big_oak",
+    "shape": "cube"
+  },
+  "stripped_dark_oak_log": {
+    "bark": "textures/blocks/stripped_dark_oak_log",
+    "ends": "textures/blocks/stripped_dark_oak_log_top",
+    "shape": "cube"
+  },
+  "stripped_dark_oak_wood": {
+    "bark": "textures/blocks/stripped_dark_oak_log",
+    "ends": "textures/blocks/stripped_dark_oak_log",
+    "shape": "cube"
+  },
+  "dark_oak_leaves": {
+    "bark": "textures/blocks/leaves_big_oak",
+    "ends": "textures/blocks/leaves_big_oak",
+    "shape": "cube",
+    "tint": [
+      0.568627,
+      0.741176,
+      0.34902
+    ]
+  },
+  "cherry_log": {
+    "bark": "textures/blocks/cherry_log_side",
+    "ends": "textures/blocks/cherry_log_top",
+    "shape": "cube"
+  },
+  "cherry_wood": {
+    "bark": "textures/blocks/cherry_log_side",
+    "ends": "textures/blocks/cherry_log_side",
+    "shape": "cube"
+  },
+  "stripped_cherry_log": {
+    "bark": "textures/blocks/stripped_cherry_log_side",
+    "ends": "textures/blocks/stripped_cherry_log_top",
+    "shape": "cube"
+  },
+  "stripped_cherry_wood": {
+    "bark": "textures/blocks/stripped_cherry_log_side",
+    "ends": "textures/blocks/stripped_cherry_log_side",
+    "shape": "cube"
+  },
+  "cherry_leaves": {
+    "bark": "textures/blocks/cherry_leaves",
+    "ends": "textures/blocks/cherry_leaves",
+    "shape": "cube"
+  },
+  "mangrove_log": {
+    "bark": "textures/blocks/mangrove_log_side",
+    "ends": "textures/blocks/mangrove_log_top",
+    "shape": "cube"
+  },
+  "mangrove_wood": {
+    "bark": "textures/blocks/mangrove_log_side",
+    "ends": "textures/blocks/mangrove_log_side",
+    "shape": "cube"
+  },
+  "stripped_mangrove_log": {
+    "bark": "textures/blocks/stripped_mangrove_log_side",
+    "ends": "textures/blocks/stripped_mangrove_log_top",
+    "shape": "cube"
+  },
+  "stripped_mangrove_wood": {
+    "bark": "textures/blocks/stripped_mangrove_log_side",
+    "ends": "textures/blocks/stripped_mangrove_log_side",
+    "shape": "cube"
+  },
+  "mangrove_leaves": {
+    "bark": "textures/blocks/mangrove_leaves",
+    "ends": "textures/blocks/mangrove_leaves",
+    "shape": "cube",
+    "tint": [
+      0.572549,
+      0.776471,
+      0.282353
+    ]
+  },
+  "pale_oak_log": {
+    "bark": "textures/blocks/pale_oak_log_side",
+    "ends": "textures/blocks/pale_oak_log_top",
+    "shape": "cube"
+  },
+  "pale_oak_wood": {
+    "bark": "textures/blocks/pale_oak_log_side",
+    "ends": "textures/blocks/pale_oak_log_side",
+    "shape": "cube"
+  },
+  "stripped_pale_oak_log": {
+    "bark": "textures/blocks/stripped_pale_oak_log_side",
+    "ends": "textures/blocks/stripped_pale_oak_log_top",
+    "shape": "cube"
+  },
+  "stripped_pale_oak_wood": {
+    "bark": "textures/blocks/stripped_pale_oak_log_side",
+    "ends": "textures/blocks/stripped_pale_oak_log_side",
+    "shape": "cube"
+  },
+  "pale_oak_leaves": {
+    "bark": "textures/blocks/pale_oak_leaves",
+    "ends": "textures/blocks/pale_oak_leaves",
+    "shape": "cube"
+  },
+  "poplar_log": {
+    "bark": "textures/blocks/poplar_log_side",
+    "ends": "textures/blocks/poplar_log_top",
+    "shape": "cube"
+  },
+  "poplar_wood": {
+    "bark": "textures/blocks/poplar_log_side",
+    "ends": "textures/blocks/poplar_log_side",
+    "shape": "cube"
+  },
+  "stripped_poplar_log": {
+    "bark": "textures/blocks/stripped_poplar_log_side",
+    "ends": "textures/blocks/stripped_poplar_log_top",
+    "shape": "cube"
+  },
+  "stripped_poplar_wood": {
+    "bark": "textures/blocks/stripped_poplar_log_side",
+    "ends": "textures/blocks/stripped_poplar_log_side",
+    "shape": "cube"
+  },
+  "yellow_poplar_leaves": {
+    "bark": "textures/blocks/yellow_poplar_leaves",
+    "ends": "textures/blocks/yellow_poplar_leaves",
+    "shape": "cube"
+  },
+  "orange_poplar_leaves": {
+    "bark": "textures/blocks/orange_poplar_leaves",
+    "ends": "textures/blocks/orange_poplar_leaves",
+    "shape": "cube"
+  },
+  "red_poplar_leaves": {
+    "bark": "textures/blocks/red_poplar_leaves",
+    "ends": "textures/blocks/red_poplar_leaves",
+    "shape": "cube"
+  },
+  "azalea_leaves": {
+    "bark": "textures/blocks/azalea_leaves",
+    "ends": "textures/blocks/azalea_leaves",
+    "shape": "cube"
+  },
+  "flowering_azalea_leaves": {
+    "bark": "textures/blocks/azalea_leaves_flowers",
+    "ends": "textures/blocks/azalea_leaves_flowers",
+    "shape": "cube"
+  },
+  "mangrove_roots": {
+    "bark": "textures/blocks/mangrove_roots_side",
+    "ends": "textures/blocks/mangrove_roots_top",
+    "shape": "cube"
+  },
+  "moss_carpet": {
+    "bark": "textures/blocks/moss_block",
+    "ends": "textures/blocks/moss_block",
+    "shape": "carpet"
+  },
+  "vine": {
+    "bark": "textures/blocks/vine",
+    "ends": "textures/blocks/vine",
+    "shape": "vine",
+    "tint": [
+      0.568627,
+      0.741176,
+      0.34902
+    ]
+  },
+  "pale_hanging_moss": {
+    "bark": "textures/blocks/pale_hanging_moss_middle",
+    "ends": "textures/blocks/pale_hanging_moss_middle",
+    "shape": "cross"
+  },
+  "mangrove_propagule": {
+    "bark": "textures/blocks/mangrove_propagule",
+    "ends": "textures/blocks/mangrove_propagule",
+    "shape": "cross"
+  },
+  "pale_moss_carpet": {
+    "bark": "textures/blocks/pale_moss_block",
+    "ends": "textures/blocks/pale_moss_block",
+    "shape": "carpet"
+  }
+}

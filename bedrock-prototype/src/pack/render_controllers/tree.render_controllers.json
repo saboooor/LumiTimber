@@ -1,0 +1,253 @@
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.lumitimber.tree_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ]
+    },
+    "controller.render.lumitimber.foliage_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ],
+      "overlay_color": {
+        "r": "variable.tint_r",
+        "g": "variable.tint_g",
+        "b": "variable.tint_b",
+        "a": 0.6
+      }
+    },
+    "controller.render.lumitimber.tree_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ]
+    },
+    "controller.render.lumitimber.foliage_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ],
+      "overlay_color": {
+        "r": "variable.tint_r",
+        "g": "variable.tint_g",
+        "b": "variable.tint_b",
+        "a": 0.6
+      }
+    },
+    "controller.render.lumitimber.probe_fixed_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ],
+      "color": {
+        "r": 1.0,
+        "g": 0.0,
+        "b": 1.0,
+        "a": 1.0
+      }
+    },
+    "controller.render.lumitimber.probe_fixed_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ],
+      "color": {
+        "r": 1.0,
+        "g": 0.0,
+        "b": 1.0,
+        "a": 1.0
+      }
+    },
+    "controller.render.lumitimber.probe_biome_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ],
+      "overlay_color": {
+        "r": "variable.tint_r",
+        "g": "variable.tint_g",
+        "b": "variable.tint_b",
+        "a": 0.6
+      }
+    },
+    "controller.render.lumitimber.probe_biome_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ],
+      "overlay_color": {
+        "r": "variable.tint_r",
+        "g": "variable.tint_g",
+        "b": "variable.tint_b",
+        "a": 0.6
+      }
+    },
+    "controller.render.lumitimber.probe_overlay_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ],
+      "overlay_color": {
+        "r": 0.0,
+        "g": 1.0,
+        "b": 1.0,
+        "a": 0.6
+      }
+    },
+    "controller.render.lumitimber.probe_overlay_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ],
+      "overlay_color": {
+        "r": 0.0,
+        "g": 1.0,
+        "b": 1.0,
+        "a": 0.6
+      }
+    },
+    "controller.render.lumitimber.probe_solid_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ],
+      "color": {
+        "r": 1.0,
+        "g": 0.0,
+        "b": 1.0,
+        "a": 1.0
+      }
+    },
+    "controller.render.lumitimber.probe_solid_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ],
+      "color": {
+        "r": 1.0,
+        "g": 0.0,
+        "b": 1.0,
+        "a": 1.0
+      }
+    },
+    "controller.render.lumitimber.probe_biome_overlay_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ],
+      "overlay_color": {
+        "r": "query.property('lumitimber:tint_r')",
+        "g": "query.property('lumitimber:tint_g')",
+        "b": "query.property('lumitimber:tint_b')",
+        "a": 0.6
+      }
+    },
+    "controller.render.lumitimber.probe_biome_overlay_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ],
+      "overlay_color": {
+        "r": "query.property('lumitimber:tint_r')",
+        "g": "query.property('lumitimber:tint_g')",
+        "b": "query.property('lumitimber:tint_b')",
+        "a": 0.6
+      }
+    },
+    "controller.render.lumitimber.probe_dye_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ]
+    },
+    "controller.render.lumitimber.probe_dye_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ]
+    }
+  }
+}

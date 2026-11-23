@@ -1,0 +1,45 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.lumitimber.tree_transform": {
+      "loop": true,
+      "bones": {
+        "anchor": {
+          "position": [
+            "query.property('lumitimber:px')",
+            "query.property('lumitimber:py')",
+            "query.property('lumitimber:pz')"
+          ]
+        },
+        "rotation_x": {
+          "rotation": [
+            "-variable.rx",
+            0,
+            0
+          ]
+        },
+        "rotation_y": {
+          "rotation": [
+            0,
+            "-variable.ry",
+            0
+          ]
+        },
+        "rotation_z": {
+          "rotation": [
+            0,
+            0,
+            "-variable.rz"
+          ]
+        },
+        "axis": {
+          "rotation": [
+            "query.property('lumitimber:axis') == 2 ? 90 : 0",
+            0,
+            "query.property('lumitimber:axis') == 1 ? 90 : 0"
+          ]
+        }
+      }
+    }
+  }
+}

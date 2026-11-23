@@ -7,10 +7,12 @@ author: saboor
 commands:
   timber:
     description: Toggle tree felling or reload LumiTimber
-    usage: /timber [toggle|reload]
+    usage: /timber [toggle|reload|bedrocktest]
     aliases: [lumitimber]
 permissions:
   lumitimber.chop:
     default: true
   lumitimber.reload:
+    default: op
+  lumitimber.bedrocktest:
     default: op

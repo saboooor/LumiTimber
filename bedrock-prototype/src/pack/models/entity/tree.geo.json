@@ -1,0 +1,887 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.lumitimber.tree_cube_bark",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 128,
+        "visible_bounds_height": 128,
+        "visible_bounds_offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "anchor",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "rotation_x",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "anchor"
+        },
+        {
+          "name": "rotation_y",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_x"
+        },
+        {
+          "name": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_y"
+        },
+        {
+          "name": "axis",
+          "parent": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                -8
+              ],
+              "size": [
+                16,
+                16,
+                16
+              ],
+              "uv": {
+                "north": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "south": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "east": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "west": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.lumitimber.tree_cube_ends",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 128,
+        "visible_bounds_height": 128,
+        "visible_bounds_offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "anchor",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "rotation_x",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "anchor"
+        },
+        {
+          "name": "rotation_y",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_x"
+        },
+        {
+          "name": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_y"
+        },
+        {
+          "name": "axis",
+          "parent": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                -8
+              ],
+              "size": [
+                16,
+                16,
+                16
+              ],
+              "uv": {
+                "up": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "down": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.lumitimber.tree_carpet_bark",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 128,
+        "visible_bounds_height": 128,
+        "visible_bounds_offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "anchor",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "rotation_x",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "anchor"
+        },
+        {
+          "name": "rotation_y",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_x"
+        },
+        {
+          "name": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_y"
+        },
+        {
+          "name": "axis",
+          "parent": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                -8
+              ],
+              "size": [
+                16,
+                1,
+                16
+              ],
+              "uv": {
+                "north": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "south": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "east": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "west": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.lumitimber.tree_carpet_ends",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 128,
+        "visible_bounds_height": 128,
+        "visible_bounds_offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "anchor",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "rotation_x",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "anchor"
+        },
+        {
+          "name": "rotation_y",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_x"
+        },
+        {
+          "name": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_y"
+        },
+        {
+          "name": "axis",
+          "parent": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                -8
+              ],
+              "size": [
+                16,
+                1,
+                16
+              ],
+              "uv": {
+                "up": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "down": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.lumitimber.tree_vine_bark",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 128,
+        "visible_bounds_height": 128,
+        "visible_bounds_offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "anchor",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "rotation_x",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "anchor"
+        },
+        {
+          "name": "rotation_y",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_x"
+        },
+        {
+          "name": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_y"
+        },
+        {
+          "name": "axis",
+          "parent": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                7.9
+              ],
+              "size": [
+                16,
+                16,
+                0
+              ],
+              "uv": {
+                "north": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "south": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "east": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "west": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.lumitimber.tree_vine_ends",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 128,
+        "visible_bounds_height": 128,
+        "visible_bounds_offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "anchor",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "rotation_x",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "anchor"
+        },
+        {
+          "name": "rotation_y",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_x"
+        },
+        {
+          "name": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_y"
+        },
+        {
+          "name": "axis",
+          "parent": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                7.9
+              ],
+              "size": [
+                16,
+                16,
+                0
+              ],
+              "uv": {
+                "up": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "down": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.lumitimber.tree_cross_bark",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 128,
+        "visible_bounds_height": 128,
+        "visible_bounds_offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "anchor",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "rotation_x",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "anchor"
+        },
+        {
+          "name": "rotation_y",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_x"
+        },
+        {
+          "name": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_y"
+        },
+        {
+          "name": "axis",
+          "parent": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                0
+              ],
+              "size": [
+                16,
+                16,
+                0
+              ],
+              "uv": {
+                "north": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "south": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "east": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "west": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            },
+            {
+              "origin": [
+                0,
+                -8,
+                -8
+              ],
+              "size": [
+                0,
+                16,
+                16
+              ],
+              "uv": {
+                "east": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "west": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": {
+        "identifier": "geometry.lumitimber.tree_cross_ends",
+        "texture_width": 16,
+        "texture_height": 16,
+        "visible_bounds_width": 128,
+        "visible_bounds_height": 128,
+        "visible_bounds_offset": [
+          0,
+          0,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "anchor",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "rotation_x",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "anchor"
+        },
+        {
+          "name": "rotation_y",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_x"
+        },
+        {
+          "name": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "parent": "rotation_y"
+        },
+        {
+          "name": "axis",
+          "parent": "rotation_z",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -8,
+                -8,
+                0
+              ],
+              "size": [
+                16,
+                16,
+                0
+              ],
+              "uv": {
+                "up": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                },
+                "down": {
+                  "uv": [
+                    0,
+                    0
+                  ],
+                  "uv_size": [
+                    16,
+                    16
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

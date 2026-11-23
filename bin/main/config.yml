@@ -43,6 +43,10 @@ animation:
   # Maximum simultaneous active display blocks across all running timber animations.
   max-active-blocks: 2000
 
+bedrock:
+  # Requires the LumiTimber Geyser-Spigot extension and Bedrock resource pack.
+  enabled: true
+
 danger:
   # Chance (0.0 to 1.0, e.g. 0.25 = 25%) for a felled tree to fall towards the player instead of away.
   fall-towards-player-chance: 0.25

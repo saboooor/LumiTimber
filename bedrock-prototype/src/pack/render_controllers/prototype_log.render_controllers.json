@@ -1,0 +1,27 @@
+{
+  "format_version": "1.8.0",
+  "render_controllers": {
+    "controller.render.lumitimber.prototype_bark": {
+      "geometry": "Geometry.bark",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.bark"
+      ]
+    },
+    "controller.render.lumitimber.prototype_ends": {
+      "geometry": "Geometry.ends",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.ends"
+      ]
+    }
+  }
+}
