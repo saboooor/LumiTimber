@@ -4,6 +4,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
@@ -127,8 +128,17 @@ final class BedrockPrototype implements AutoCloseable {
             if (task != null) task.cancel();
             if (display != null) registered.remove(display.getUniqueId());
             if (carrier != null) registered.remove(carrier.getUniqueId());
-            if (display != null) display.remove();
-            if (carrier != null) carrier.remove();
+            remove(display);
+            remove(carrier);
+        }
+
+        private void remove(Entity entity) {
+            if (entity == null) return;
+            try {
+                entity.remove();
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Could not remove Bedrock test entity: " + exception);
+            }
         }
     }
 

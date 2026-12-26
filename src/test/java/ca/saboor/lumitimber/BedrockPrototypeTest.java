@@ -81,6 +81,15 @@ class BedrockPrototypeTest {
     }
 
     @Test
+    void failedDisplayRemovalStillCleansUpTheCarrier() {
+        assertTrue(prototype.spawn(player));
+        doThrow(new IllegalStateException("unloaded")).when(display).remove();
+        prototype.close();
+        verify(task).cancel();
+        assertRemoved();
+    }
+
+    @Test
     void cancelledCarrierSpawnDoesNotStartATimer() {
         when(carrier.isValid()).thenReturn(false);
         assertFalse(prototype.spawn(player));
