@@ -102,7 +102,7 @@ class BedrockAudienceTest {
             var spawns = ArgumentCaptor.forClass(Vector3f.class);
             verify(renderer, times(2)).spawn(any(), eq(source), eq(data), spawns.capture(), eq(id));
             Vector3f expected = BedrockTreeRenderer.center(offset.getValue(), rotation.getValue());
-            assertTrue(expected.x > 0);
+            assertTrue(expected.x > offset.getValue().x + 0.5f);
             assertTrue(expected.equals(spawns.getValue().add(0.5f, 0.5f, 0.5f), 0.0001f));
             tick.getValue().run();
             verify(renderer, times(2)).spawn(any(), any(), any(), any(), eq(id));
