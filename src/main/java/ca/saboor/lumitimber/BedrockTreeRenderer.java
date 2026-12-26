@@ -28,6 +28,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private volatile BiConsumer<UUID, float[]> updater;
     private volatile Predicate<UUID> bedrockPlayer;
     private volatile Set<String> supported = Set.of();
+    private boolean viewerLookupFailed;
     private UUID viewerWorld;
     private long viewerTick = Long.MIN_VALUE;
     private final Set<UUID> viewers = new java.util.HashSet<>();
@@ -56,17 +57,19 @@ final class BedrockTreeRenderer implements AutoCloseable {
         long tick = world.getGameTime();
         if (tick != viewerTick || !java.util.Objects.equals(viewerWorld, world.getUID())) {
             viewers.clear();
-            try {
-                for (Player player : world.getPlayers()) {
-                    UUID id = player.getUniqueId();
+            boolean failed = false;
+            for (Player player : world.getPlayers()) {
+                UUID id = player.getUniqueId();
+                try {
                     if (isBedrockPlayer(id)) viewers.add(id);
+                } catch (RuntimeException exception) {
+                    if (!failed && !viewerLookupFailed) {
+                        plugin.getLogger().warning("Bedrock viewer lookup failed: " + exception);
+                    }
+                    failed = true;
                 }
-            } catch (RuntimeException exception) {
-                viewers.clear();
-                updater = null;
-                plugin.getLogger().warning("Bedrock viewer lookup failed: " + exception);
-                return false;
             }
+            viewerLookupFailed = failed;
             viewerWorld = world.getUID();
             viewerTick = tick;
         }

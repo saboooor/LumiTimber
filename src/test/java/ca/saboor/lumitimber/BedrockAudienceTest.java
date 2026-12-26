@@ -61,6 +61,48 @@ class BedrockAudienceTest {
     }
 
     @Test
+    void failedLookupIsCachedOnlyUntilTheNextTick() {
+        var renderer = new BedrockTreeRenderer(plugin);
+        when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
+        when(plugin.getConfig()).thenReturn(new YamlConfiguration());
+        Player viewer = mock(Player.class);
+        when(viewer.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(world.getPlayers()).thenReturn(List.of(viewer));
+        var lookups = new AtomicInteger();
+        renderer.install((uuid, frame) -> fail(), uuid -> {
+            if (lookups.incrementAndGet() == 1) throw new IllegalStateException("session not ready");
+            return true;
+        }, Set.of("oak_log"));
+
+        assertTrue(renderer.waitingForViewer(world));
+        assertTrue(renderer.waitingForViewer(world));
+        assertEquals(1, lookups.get());
+        when(world.getGameTime()).thenReturn(1L);
+        assertFalse(renderer.waitingForViewer(world));
+        assertEquals(2, lookups.get());
+    }
+
+    @Test
+    void oneFailedSessionDoesNotHideOtherViewers() {
+        var renderer = new BedrockTreeRenderer(plugin);
+        when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
+        when(plugin.getConfig()).thenReturn(new YamlConfiguration());
+        Player joining = mock(Player.class);
+        Player ready = mock(Player.class);
+        UUID joiningId = UUID.randomUUID();
+        when(joining.getUniqueId()).thenReturn(joiningId);
+        when(ready.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(world.getPlayers()).thenReturn(List.of(joining, ready));
+        renderer.install((uuid, frame) -> fail(), uuid -> {
+            if (joiningId.equals(uuid)) throw new IllegalStateException("session not ready");
+            return true;
+        }, Set.of("oak_log"));
+
+        assertFalse(renderer.waitingForViewer(world));
+        verify(ready).getUniqueId();
+    }
+
+    @Test
     void mixedWorldChecksEachSessionOnceAcrossAllPieces() {
         var renderer = new BedrockTreeRenderer(plugin);
         when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
