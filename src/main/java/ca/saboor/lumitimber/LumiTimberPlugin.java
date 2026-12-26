@@ -571,8 +571,6 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             } else if (sender instanceof Player player) {
                 if (bedrockPrototype.spawn(player)) {
                     sender.sendMessage(Component.text("Oak-log prototype spawned ahead of you; it falls south (+Z).", NamedTextColor.GREEN));
-                } else {
-                    sender.sendMessage(Component.text("Wait for your previous prototype to finish.", NamedTextColor.YELLOW));
                 }
             } else {
                 sender.sendMessage(Component.text("Run the prototype as a player.", NamedTextColor.RED));

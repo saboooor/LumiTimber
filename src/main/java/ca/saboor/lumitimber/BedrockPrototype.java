@@ -4,9 +4,8 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.ArmorStand;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
@@ -23,44 +22,67 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Isolated visual experiment: never removes world blocks or creates loot. */
 final class BedrockPrototype implements AutoCloseable {
     private final LumiTimberPlugin plugin;
-    private final Set<UUID> registered = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> mapped = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, Entity> displays = new HashMap<>();
+    // Geyser acknowledges on another thread. Never recreate a retired entry.
+    private final Map<UUID, Boolean> registered = new ConcurrentHashMap<>();
+    private final Map<UUID, Cube> cubes = new HashMap<>();
     private final Set<UUID> viewers = ConcurrentHashMap.newKeySet();
 
     BedrockPrototype(LumiTimberPlugin plugin) { this.plugin = plugin; }
 
-    boolean contains(UUID uuid) { return registered.contains(uuid); }
+    boolean contains(UUID uuid) { return registered.containsKey(uuid); }
     void acknowledge(UUID uuid) {
-        if (registered.contains(uuid)) mapped.add(uuid);
+        registered.replace(uuid, true);
     }
 
     boolean spawn(Player player) {
-        if (!viewers.add(player.getUniqueId())) return false;
-        Vector forward = player.getLocation().getDirection().setY(0);
-        if (forward.lengthSquared() < 0.001) forward = new Vector(0, 0, 1);
-        Location pivot = player.getLocation().add(forward.normalize().multiply(3));
-        pivot.setYaw(0);
-        pivot.setPitch(0);
-        BlockDisplay display;
-        ArmorStand carrier;
-        UUID[] created = new UUID[2];
+        UUID owner = player.getUniqueId();
+        if (!viewers.add(owner)) {
+            player.sendMessage(Component.text("Wait for your previous prototype to finish.", NamedTextColor.YELLOW));
+            return false;
+        }
+        Cube cube = new Cube(player);
+        cubes.put(owner, cube);
         try {
-            display = player.getWorld().spawn(pivot, BlockDisplay.class, entity -> {
+            cube.start();
+            return true;
+        } catch (RuntimeException exception) {
+            cube.stop();
+            plugin.getLogger().warning("Could not start the Bedrock test cube: " + exception);
+            player.sendMessage(Component.text("Could not start the test cube. Check the server log.", NamedTextColor.RED));
+            return false;
+        }
+    }
+
+    private final class Cube implements Runnable {
+        private final Player player;
+        private BlockDisplay display;
+        private ArmorStand carrier;
+        private BukkitTask task;
+        private int age;
+
+        Cube(Player player) { this.player = player; }
+
+        void start() {
+            Location pivot = player.getLocation();
+            Vector forward = pivot.getDirection().setY(0);
+            if (forward.lengthSquared() < 0.001) forward = new Vector(0, 0, 1);
+            pivot.add(forward.normalize().multiply(3));
+            pivot.setYaw(0);
+            pivot.setPitch(0);
+            pivot.getWorld().spawn(pivot, BlockDisplay.class, entity -> {
                 // The consumer runs before spawn packets are sent to any viewer.
-                created[0] = entity.getUniqueId();
-                registered.add(entity.getUniqueId());
-                displays.put(entity.getUniqueId(), entity);
-                entity.setBlock(Material.OAK_LOG.createBlockData());
+                display = entity;
+                registered.put(entity.getUniqueId(), false);
+                entity.setBlock(plugin.getServer().createBlockData(Material.OAK_LOG));
                 entity.setPersistent(false);
                 entity.setDisplayWidth(4);
                 entity.setDisplayHeight(4);
                 entity.setTransformation(transform(0));
             });
-            carrier = player.getWorld().spawn(pivot, ArmorStand.class, entity -> {
-                created[1] = entity.getUniqueId();
-                registered.add(entity.getUniqueId());
-                displays.put(entity.getUniqueId(), entity);
+            if (!display.isValid()) throw new IllegalStateException("Test display spawn cancelled");
+            pivot.getWorld().spawn(pivot, ArmorStand.class, entity -> {
+                carrier = entity;
+                registered.put(entity.getUniqueId(), false);
                 entity.setGravity(false);
                 entity.setInvulnerable(true);
                 entity.setPersistent(false);
@@ -68,35 +90,19 @@ final class BedrockPrototype implements AutoCloseable {
                 entity.setBasePlate(false);
                 // Keep visible: Java invisibility would also hide the custom Bedrock model.
             });
-        } catch (RuntimeException exception) {
-            viewers.remove(player.getUniqueId());
-            for (UUID uuid : created) {
-                if (uuid != null) {
-                    registered.remove(uuid);
-                    Entity failed = displays.remove(uuid);
-                    if (failed != null) failed.remove();
-                }
-            }
-            throw exception;
+            if (!carrier.isValid()) throw new IllegalStateException("Test carrier spawn cancelled");
+            task = plugin.getServer().getScheduler().runTaskTimer(plugin, this, 1, 2);
         }
-        new BukkitRunnable() {
-            int age;
-            @Override public void run() {
-                if (!display.isValid() || !carrier.isValid() || age >= 200) {
-                    registered.remove(display.getUniqueId());
-                    mapped.remove(display.getUniqueId());
-                    registered.remove(carrier.getUniqueId());
-                    mapped.remove(carrier.getUniqueId());
-                    displays.remove(display.getUniqueId());
-                    displays.remove(carrier.getUniqueId());
-                    viewers.remove(player.getUniqueId());
-                    display.remove();
-                    carrier.remove();
-                    cancel();
+
+        @Override public void run() {
+            try {
+                if (!player.isOnline() || !display.isValid() || !carrier.isValid()
+                        || !player.getWorld().equals(carrier.getWorld()) || age >= 200) {
+                    stop();
                     return;
                 }
-                if (age == 20 && player.isOnline()) {
-                    boolean translated = mapped.contains(carrier.getUniqueId());
+                if (age == 20) {
+                    boolean translated = Boolean.TRUE.equals(registered.get(carrier.getUniqueId()));
                     player.sendMessage(Component.text(translated
                             ? "Geyser mapped the test cube for a Bedrock viewer. If invisible, check the accepted resource pack and Bedrock content log."
                             : "No Geyser mapping received. If testing from Bedrock, check the extension loaded on this Paper server and supports API 2.11.0+.",
@@ -108,9 +114,22 @@ final class BedrockPrototype implements AutoCloseable {
                 display.setInterpolationDuration(2);
                 display.setTransformation(transform((float) (Math.toRadians(88) * Math.pow(progress, 2.2))));
                 age += 2;
+            } catch (RuntimeException exception) {
+                stop();
+                plugin.getLogger().warning("Stopped the Bedrock test cube: " + exception);
             }
-        }.runTaskTimer(plugin, 1, 2);
-        return true;
+        }
+
+        void stop() {
+            UUID owner = player.getUniqueId();
+            if (!cubes.remove(owner, this)) return;
+            viewers.remove(owner);
+            if (task != null) task.cancel();
+            if (display != null) registered.remove(display.getUniqueId());
+            if (carrier != null) registered.remove(carrier.getUniqueId());
+            if (display != null) display.remove();
+            if (carrier != null) carrier.remove();
+        }
     }
 
     private static Transformation transform(float angle) {
@@ -121,10 +140,7 @@ final class BedrockPrototype implements AutoCloseable {
     }
 
     @Override public void close() {
-        displays.values().forEach(Entity::remove);
-        displays.clear();
-        registered.clear();
-        mapped.clear();
+        for (Cube cube : cubes.values().toArray(Cube[]::new)) cube.stop();
         viewers.clear();
     }
 }
