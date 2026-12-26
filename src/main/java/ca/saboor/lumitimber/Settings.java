@@ -48,9 +48,11 @@ public record Settings(
 
     public static Settings load(FileConfiguration c) {
         List<TreeDetector.Definition> trees = new ArrayList<>();
-        ConfigurationSection section = Objects.requireNonNull(c.getConfigurationSection("trees"), "Missing trees section in configuration");
+        ConfigurationSection section = c.getConfigurationSection("trees");
+        if (section == null) throw new IllegalArgumentException("Missing trees section in configuration.");
         for (String key : section.getKeys(false)) {
-            ConfigurationSection t = Objects.requireNonNull(section.getConfigurationSection(key));
+            ConfigurationSection t = section.getConfigurationSection(key);
+            if (t == null) throw new IllegalArgumentException("trees." + key + " must be a configuration section.");
             Set<String> logs = materials(t.getStringList("logs"), false);
             Set<String> leaves = materials(t.getStringList("leaves"), false);
             if (logs.isEmpty() || leaves.isEmpty()) {
@@ -60,6 +62,9 @@ public record Settings(
             Material saplingMat = Material.matchMaterial(sapling);
             if (saplingMat == null) {
                 continue;
+            }
+            if (!saplingMat.isBlock() || saplingMat.isAir()) {
+                throw new IllegalArgumentException("trees." + key + ".sapling must be a placeable block.");
             }
             trees.add(new TreeDetector.Definition(
                     key,

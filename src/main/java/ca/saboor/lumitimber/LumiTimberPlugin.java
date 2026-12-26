@@ -8,6 +8,9 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.command.*;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.block.*;
@@ -19,6 +22,9 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.Reader;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,6 +32,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     private final TreeDetector detector = new TreeDetector();
     private Settings settings;
+    private FileConfiguration activeConfig;
     private PlacedBlocks placed;
     private TimberAnimation animation;
     private volatile BedrockPrototype bedrockPrototype;
@@ -37,11 +44,38 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     private boolean probing;
 
     @Override
+    public FileConfiguration getConfig() {
+        if (activeConfig == null) reloadConfig();
+        return activeConfig;
+    }
+
+    @Override
+    public void reloadConfig() {
+        // Paper's loadConfiguration logs malformed YAML and returns an empty
+        // configuration. Parse strictly and publish only a fully validated file.
+        YamlConfiguration candidate = new YamlConfiguration();
+        try (Reader defaults = getTextResource("config.yml")) {
+            candidate.load(new File(getDataFolder(), "config.yml"));
+            if (defaults != null) {
+                YamlConfiguration bundled = new YamlConfiguration();
+                bundled.load(defaults);
+                candidate.setDefaults(bundled);
+            }
+        } catch (IOException | InvalidConfigurationException e) {
+            throw new IllegalArgumentException("Cannot load config.yml. " + e.getMessage(), e);
+        }
+
+        Settings next = Settings.load(candidate);
+        activeConfig = candidate;
+        settings = next;
+    }
+
+    @Override
     public void onEnable() {
         saveDefaultConfig();
         try {
-            settings = Settings.load(getConfig());
-        } catch (IllegalArgumentException | NullPointerException e) {
+            reloadConfig();
+        } catch (IllegalArgumentException e) {
             getLogger().severe("Invalid configuration: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
@@ -585,12 +619,11 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
                 sender.sendMessage(Component.text("You do not have permission to reload LumiTimber.", NamedTextColor.RED));
                 return true;
             }
-            reloadConfig();
             try {
-                settings = Settings.load(getConfig());
+                reloadConfig();
                 sender.sendMessage(Component.text("LumiTimber configuration successfully reloaded.", NamedTextColor.GREEN));
-            } catch (IllegalArgumentException | NullPointerException e) {
-                sender.sendMessage(Component.text("Invalid configuration; previous settings retained: " + e.getMessage(), NamedTextColor.RED));
+            } catch (IllegalArgumentException e) {
+                sender.sendMessage(Component.text("Kept previous settings. " + e.getMessage(), NamedTextColor.RED));
             }
             return true;
         }
