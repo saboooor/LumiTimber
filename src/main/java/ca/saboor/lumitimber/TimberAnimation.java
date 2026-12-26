@@ -151,10 +151,10 @@ final class TimberAnimation implements AutoCloseable {
             // Check for terrain contact using the top of the trunk once partially fallen
             boolean terrainHit = false;
             if (highestTrunkOffset != null && ageTicks >= (int) (totalDurationTicks * 0.6)) {
-                Vector3f topRotated = currentQ.transform(highestTrunkOffset, new Vector3f());
-                double worldX = pivot.getX() + topRotated.x + 0.5;
-                double worldY = pivot.getY() + topRotated.y + 0.5;
-                double worldZ = pivot.getZ() + topRotated.z + 0.5;
+                Vector3f topRotated = rotateBlockCenter(highestTrunkOffset, currentQ);
+                double worldX = pivot.getX() + topRotated.x;
+                double worldY = pivot.getY() + topRotated.y;
+                double worldZ = pivot.getZ() + topRotated.z;
 
                 int chunkX = ((int) Math.floor(worldX)) >> 4;
                 int chunkZ = ((int) Math.floor(worldZ)) >> 4;
@@ -196,8 +196,7 @@ final class TimberAnimation implements AutoCloseable {
             double minDistanceSq = Double.MAX_VALUE;
 
             for (DisplayPiece dp : pieces) {
-                Vector3f centerOffset = new Vector3f(dp.initialOffset).add(0.5f, 0.5f, 0.5f);
-                Vector3f rotatedCenter = finalQ.transform(centerOffset, new Vector3f());
+                Vector3f rotatedCenter = rotateBlockCenter(dp.initialOffset, finalQ);
                 int bx = (int) Math.floor(pivot.getX() + rotatedCenter.x);
                 int by = (int) Math.floor(pivot.getY() + rotatedCenter.y);
                 int bz = (int) Math.floor(pivot.getZ() + rotatedCenter.z);
@@ -316,8 +315,7 @@ final class TimberAnimation implements AutoCloseable {
             Vector knockback = fallDir.clone().normalize().multiply(0.8).setY(0.35);
 
             for (DisplayPiece dp : pieces) {
-                Vector3f centerOffset = new Vector3f(dp.initialOffset).add(0.5f, 0.5f, 0.5f);
-                Vector3f rotatedCenter = finalQ.transform(centerOffset, new Vector3f());
+                Vector3f rotatedCenter = rotateBlockCenter(dp.initialOffset, finalQ);
                 Location loc = new Location(
                         world,
                         pivot.getX() + rotatedCenter.x,
@@ -466,6 +464,15 @@ final class TimberAnimation implements AutoCloseable {
         active.put(fall.id, fall);
     }
 
+    static Vector awayFrom(Location cut, Location player) {
+        return new Vector(cut.getBlockX() + 0.5 - player.getX(), 0, cut.getBlockZ() + 0.5 - player.getZ());
+    }
+
+    static Vector3f rotateBlockCenter(Vector3f corner, Quaternionf rotation) {
+        // The half-block offset rotates with the block, including on diagonal falls.
+        return rotation.transform(new Vector3f(corner).add(0.5f, 0.5f, 0.5f));
+    }
+
     private void tick() {
         for (ActiveTreeFall fall : List.copyOf(active.values())) {
             fall.tick();
@@ -490,8 +497,7 @@ final class TimberAnimation implements AutoCloseable {
         for (DisplayPiece dp : fall.pieces) {
             Location dropLoc;
             if (fall.settings.realisticDrops()) {
-                Vector3f centerOffset = new Vector3f(dp.initialOffset).add(0.5f, 0.5f, 0.5f);
-                Vector3f rotatedCenter = finalQ.transform(centerOffset, new Vector3f());
+                Vector3f rotatedCenter = rotateBlockCenter(dp.initialOffset, finalQ);
                 double lx = pivot.getX() + rotatedCenter.x;
                 double ly = pivot.getY() + rotatedCenter.y;
                 double lz = pivot.getZ() + rotatedCenter.z;
