@@ -1,6 +1,7 @@
 package ca.saboor.lumitimber;
 
 import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
@@ -22,7 +23,7 @@ import static org.mockito.Mockito.*;
 class TimberImpactTest {
     @ParameterizedTest
     @CsvSource({"true, 20, 1", "false, 20, 1", "true, 3, 0", "false, 3, 0"})
-    void onlyChecksForDamageOnActualImpact(boolean bounce, int ticksBeforeShutdown, int impacts) {
+    void onlyChecksDamageAndPlaysEffectsOnActualImpact(boolean bounce, int ticksBeforeShutdown, int impacts) {
         LumiTimberPlugin plugin = mock(LumiTimberPlugin.class);
         Server server = mock(Server.class);
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
@@ -46,6 +47,7 @@ class TimberImpactTest {
         when(settings.animationDurationTicks()).thenReturn(10);
         when(settings.maxEntities()).thenReturn(1);
         when(settings.damagePlayers()).thenReturn(true);
+        when(settings.particles()).thenReturn(true);
         var piece = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(), true);
         Runnable complete = mock(Runnable.class);
 
@@ -54,7 +56,9 @@ class TimberImpactTest {
             for (int i = 0; i < ticksBeforeShutdown; i++) tick.getValue().run();
         }
 
-        verify(world, times(impacts)).getNearbyEntities(any(Location.class), eq(1.6), eq(1.6), eq(1.6));
+        verify(settings, times(impacts)).damagePlayers();
+        verify(world, times(impacts)).spawnParticle(eq(Particle.POOF), any(Location.class),
+                eq(24), eq(0.8), eq(0.3), eq(0.8), eq(0.08));
         verify(display).remove();
         verify(complete).run();
     }
