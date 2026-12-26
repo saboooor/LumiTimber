@@ -1,7 +1,6 @@
 package ca.saboor.lumitimber;
 
 import org.bukkit.*;
-import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.ArmorStand;
@@ -192,8 +191,14 @@ final class TimberAnimation implements AutoCloseable {
         private void applyDominoImpact(Quaternionf finalQ) {
             if (!settings.domino() || chainDepth >= settings.maxDominoChain()) return;
 
-            Block closestStruck = null;
-            double minDistanceSq = Double.MAX_VALUE;
+            int minY = world.getMinHeight();
+            int maxY = world.getMaxHeight();
+            DominoSearch search = new DominoSearch(settings.trees(), p -> {
+                if (p.y() < minY || p.y() >= maxY || !world.isChunkLoaded(p.x() >> 4, p.z() >> 4)) {
+                    return null;
+                }
+                return world.getBlockAt(p.x(), p.y(), p.z()).getType().name();
+            });
 
             for (DisplayPiece dp : pieces) {
                 Vector3f centerOffset = new Vector3f(dp.initialOffset).add(0.5f, 0.5f, 0.5f);
@@ -203,73 +208,13 @@ final class TimberAnimation implements AutoCloseable {
                 int bz = (int) Math.floor(pivot.getZ() + rotatedCenter.z);
 
                 if (!world.isChunkLoaded(bx >> 4, bz >> 4)) continue;
-
-                // Check volume around landing piece for standing tree blocks (logs, leaves, vines)
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dy = -1; dy <= 1; dy++) {
-                        for (int dz = -1; dz <= 1; dz++) {
-                            Block b = world.getBlockAt(bx + dx, by + dy, bz + dz);
-                            Block logCandidate = findTreeLogFromContact(b);
-                            if (logCandidate != null) {
-                                double dSq = logCandidate.getLocation().distanceSquared(pivot);
-                                if (dSq < minDistanceSq) {
-                                    minDistanceSq = dSq;
-                                    closestStruck = logCandidate;
-                                }
-                            }
-                        }
-                    }
-                }
+                search.checkPiece(bx, by, bz);
             }
 
-            // Trigger domino only on the single closest hit tree to avoid wide forest wipeouts
-            if (closestStruck != null) {
-                plugin.tryDominoFell(closestStruck, fallDir, player, chainDepth);
+            TreeDetector.Pos hit = search.closest(pivot.getX(), pivot.getY(), pivot.getZ());
+            if (hit != null) {
+                plugin.tryDominoFell(world.getBlockAt(hit.x(), hit.y(), hit.z()), fallDir, player, chainDepth);
             }
-        }
-
-        private Block findTreeLogFromContact(Block block) {
-            if (isStandingTreeLog(block)) {
-                return block;
-            }
-            // If contact is made with leaves or vines, search nearby (radius 4) for the tree log
-            if (isTreeCanopyOrVine(block)) {
-                for (int dy = 2; dy >= -4; dy--) {
-                    for (int dx = -3; dx <= 3; dx++) {
-                        for (int dz = -3; dz <= 3; dz++) {
-                            Block neighbor = block.getRelative(dx, dy, dz);
-                            if (isStandingTreeLog(neighbor)) {
-                                return neighbor;
-                            }
-                        }
-                    }
-                }
-            }
-            return null;
-        }
-
-        private boolean isTreeCanopyOrVine(Block block) {
-            Material mat = block.getType();
-            if (mat == Material.VINE || mat == Material.WEEPING_VINES || mat == Material.PALE_HANGING_MOSS) {
-                return true;
-            }
-            String name = mat.name();
-            for (TreeDetector.Definition def : settings.trees()) {
-                if (def.leaves().contains(name)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private boolean isStandingTreeLog(Block block) {
-            String name = block.getType().name();
-            for (TreeDetector.Definition def : settings.trees()) {
-                if (def.logs().contains(name)) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         private void applyTransform(Quaternionf q, int interpolationDuration) {
