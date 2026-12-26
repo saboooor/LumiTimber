@@ -7,11 +7,7 @@ import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.*;
 
 /**
  * Persists player-placed tree blocks directly in Paper Chunk PDC (PersistentDataContainer).
