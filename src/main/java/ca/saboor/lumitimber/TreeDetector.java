@@ -94,11 +94,12 @@ public final class TreeDetector {
     }
 
     private static boolean matches(Access world, Pos p, List<Definition> defs, boolean isLog) {
-        if (!world.available(p) || world.placed(p)) return false;
+        if (!world.available(p)) return false;
         String material = world.material(p);
         for (Definition d : defs) {
             if ((isLog ? d.logs : d.leaves).contains(material)) {
-                return true;
+                // Reading placement markers and persistent leaf data costs a chunk lookup.
+                return !world.placed(p);
             }
         }
         return false;
@@ -178,6 +179,9 @@ public final class TreeDetector {
         List<Pos> logList = new ArrayList<>(logs);
         int leafRadius = defs.stream().mapToInt(Definition::leafRadius).max().orElse(6);
         double leafRadiusSq = (double) leafRadius * leafRadius;
+        // The remaining definitions can only narrow. A negative border check stays
+        // negative for this search, but a log that matches now may stop matching.
+        Set<Pos> safeNeighbors = new HashSet<>(logs);
 
         while (!queue.isEmpty() && leaves.size() < maxLeaves) {
             Pos p = queue.removeFirst();
@@ -198,10 +202,12 @@ public final class TreeDetector {
                 boolean bordersOtherTree = false;
                 for (int[] around : ALL) {
                     Pos neighbor = next.add(around[0], around[1], around[2]);
-                    if (!logs.contains(neighbor) && matches(world, neighbor, defs, true)) {
+                    if (safeNeighbors.contains(neighbor)) continue;
+                    if (matches(world, neighbor, defs, true)) {
                         bordersOtherTree = true;
                         break;
                     }
+                    safeNeighbors.add(neighbor);
                 }
                 if (bordersOtherTree) continue;
 

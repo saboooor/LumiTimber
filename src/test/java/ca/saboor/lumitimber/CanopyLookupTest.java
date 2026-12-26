@@ -1,0 +1,66 @@
+package ca.saboor.lumitimber;
+
+import ca.saboor.lumitimber.TreeDetector.Pos;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class CanopyLookupTest {
+    private static final Pos START = new Pos(0, 0, 0);
+    private static final TreeDetector.Definition OAK = new TreeDetector.Definition(
+            "oak", Set.of("LOG"), Set.of("LEAF"), "SAPLING", 6, 7, true);
+    private static final TreeDetector.Options OPTIONS = new TreeDetector.Options(150, 5, true, true, false, Set.of());
+
+    private static class Canopy implements TreeDetector.Access {
+        int reads;
+        int placementChecks;
+        Pos otherTrunk;
+
+        @Override
+        public boolean available(Pos p) {
+            return true;
+        }
+
+        @Override
+        public String material(Pos p) {
+            reads++;
+            if (p.equals(otherTrunk)) return "LOG";
+            if (p.x() == 0 && p.z() == 0 && p.y() >= 0 && p.y() < 12) return "LOG";
+            return p.y() >= 7 && p.y() <= 14 && p.x() * p.x() + p.z() * p.z() <= 36 ? "LEAF" : "AIR";
+        }
+
+        @Override
+        public boolean placed(Pos p) {
+            placementChecks++;
+            return false;
+        }
+    }
+
+    @Test
+    void overlappingLeafBordersShareNegativeLookups() {
+        Canopy world = new Canopy();
+        var tree = new TreeDetector().detect(world, START, List.of(OAK), OPTIONS);
+
+        assertNotNull(tree);
+        assertEquals(12, tree.logs().size());
+        assertEquals(899, tree.leaves().size());
+        assertEquals(911, world.placementChecks);
+        assertTrue(world.reads < 5_000, "Too many material reads for the same canopy");
+    }
+
+    @Test
+    void aNewTreeNextToTheCanopyIsVisibleOnTheNextSearch() {
+        Canopy world = new Canopy();
+        TreeDetector detector = new TreeDetector();
+        Pos edge = new Pos(6, 10, 0);
+        assertTrue(detector.detect(world, START, List.of(OAK), OPTIONS).leaves().contains(edge));
+
+        world.otherTrunk = edge.add(1, 0, 0);
+        var tree = detector.detect(world, START, List.of(OAK), OPTIONS);
+        assertFalse(tree.logs().contains(world.otherTrunk));
+        assertFalse(tree.leaves().contains(edge));
+    }
+}
