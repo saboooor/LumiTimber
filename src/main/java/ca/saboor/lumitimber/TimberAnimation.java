@@ -521,7 +521,11 @@ final class TimberAnimation implements AutoCloseable {
             }
 
             dropLoot(dp.piece.drops(), dropLoc, fall.player, fall.settings);
-            dp.display.remove();
+            try {
+                dp.display.remove();
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not remove timber display", failure);
+            }
             plugin.bedrockTrees().remove(dp.bedrockCarrier);
         }
 

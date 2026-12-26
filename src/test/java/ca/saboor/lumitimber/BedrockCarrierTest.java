@@ -2,21 +2,28 @@ package ca.saboor.lumitimber;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.scheduler.BukkitScheduler;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -81,6 +88,52 @@ class BedrockCarrierTest {
         when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
         doThrow(new IllegalStateException("Disconnected")).when(player).showEntity(plugin, carrier);
         assertThrows(IllegalStateException.class, this::spawn);
+        assertRemoved();
+    }
+
+    @Test
+    void failedEntityRemovalStillReleasesBothIdsAndCompletesTheFall() {
+        var server = mock(Server.class);
+        var scheduler = mock(BukkitScheduler.class);
+        when(plugin.getServer()).thenReturn(server);
+        when(plugin.bedrockTrees()).thenReturn(renderer);
+        when(server.getScheduler()).thenReturn(scheduler);
+        when(scheduler.runTaskTimer(eq(plugin), any(Runnable.class), eq(1L), eq(1L))).thenReturn(mock(BukkitTask.class));
+        var display = mock(BlockDisplay.class);
+        when(display.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+        when(display.getUniqueId()).thenReturn(displayId);
+        when(display.isValid()).thenReturn(true);
+        when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
+        when(world.spawn(any(Location.class), eq(BlockDisplay.class),
+                ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenAnswer(call -> {
+            call.<Consumer<BlockDisplay>>getArgument(2).accept(display);
+            assertTrue(renderer.isJavaDisplay(displayId));
+            return display;
+        });
+        doThrow(new IllegalStateException("display")).when(display).remove();
+        doThrow(new IllegalStateException("carrier")).when(carrier).remove();
+        var settings = mock(Settings.class);
+        when(settings.animated()).thenReturn(true);
+        when(settings.maxEntities()).thenReturn(1);
+        var stump = new Location(world, 0, 64, 0);
+        var piece = new TimberAnimation.Piece(stump, data, List.of(), true);
+        var complete = mock(Runnable.class);
+        try (var animation = new TimberAnimation(plugin)) {
+            animation.play(List.of(piece), stump, new Vector(1, 0, 0), null, settings, 0, complete);
+            assertTrue(renderer.owns(id));
+        }
+        verify(display).remove();
+        verify(complete).run();
+        assertRemoved();
+    }
+
+    @Test
+    void shutdownClearsUnfinishedRegistrationsEvenIfRemovalFails() {
+        when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
+        assertSame(carrier, spawn());
+        doThrow(new IllegalStateException("unloaded")).when(carrier).remove();
+        renderer.close();
+        renderer.close();
         assertRemoved();
     }
 

@@ -164,13 +164,17 @@ final class BedrockTreeRenderer implements AutoCloseable {
         if (state == null) return;
         javaDisplays.remove(state.display());
         carriers.remove(id);
-        carrier.remove();
+        try {
+            carrier.remove();
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not remove Bedrock carrier " + id, failure);
+        }
     }
 
     @Override public void close() {
         updater = null;
         bedrockPlayer = null;
-        carriers.values().forEach(ArmorStand::remove);
+        carriers.values().forEach(this::remove);
         carriers.clear();
         states.clear();
         javaDisplays.clear();
