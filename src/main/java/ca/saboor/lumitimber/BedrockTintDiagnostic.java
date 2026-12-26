@@ -120,6 +120,7 @@ final class BedrockTintDiagnostic implements AutoCloseable {
                 if (!stand.isValid()) throw new IllegalStateException("Diagnostic entity spawn was cancelled");
             }
             for (ArmorStand entity : entities) player.showEntity(plugin, entity);
+            schedule(player, entities);
         } catch (RuntimeException exception) {
             remove(player.getUniqueId());
             plugin.getLogger().warning("Could not spawn tint diagnostic: " + exception);
@@ -133,14 +134,19 @@ final class BedrockTintDiagnostic implements AutoCloseable {
                     NamedTextColor.YELLOW));
             player.sendMessage(Component.text("Cube 2 is full height when RGB arrives and quarter height at defaults.", NamedTextColor.YELLOW));
         }
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            if (runs.get(player.getUniqueId()) != entities || !player.isOnline()) return;
+    }
+
+    private void schedule(Player player, List<ArmorStand> entities) {
+        var scheduler = plugin.getServer().getScheduler();
+        UUID owner = player.getUniqueId();
+        cleanup.put(owner, scheduler.runTaskLater(plugin, () -> remove(owner), 1200));
+        scheduler.runTaskLater(plugin, () -> {
+            if (runs.get(owner) != entities || !player.isOnline()) return;
             long count = entities.stream().map(entity -> states.get(entity.getUniqueId()))
                     .filter(probe -> probe != null && probe.mapped()).count();
             player.sendMessage(Component.text("Geyser mapped " + count + "/" + entities.size()
                     + " samples. They disappear after 60 seconds.", NamedTextColor.YELLOW));
         }, 20);
-        cleanup.put(player.getUniqueId(), plugin.getServer().getScheduler().runTaskLater(plugin, () -> remove(player.getUniqueId()), 1200));
     }
 
     void remove(UUID player) {
@@ -150,7 +156,11 @@ final class BedrockTintDiagnostic implements AutoCloseable {
         if (entities == null) return;
         for (ArmorStand entity : entities) {
             states.remove(entity.getUniqueId());
-            entity.remove();
+            try {
+                entity.remove();
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Could not remove tint sample: " + exception);
+            }
         }
     }
 

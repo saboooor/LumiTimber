@@ -9,6 +9,8 @@ import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 
 import java.util.ArrayList;
@@ -87,6 +89,31 @@ class BiomeComparisonTest {
         assertEquals(List.of("swamp"), BedrockTintDiagnostic.suggestions(new String[]{"bedrocktinttest", "compare", "sw"}));
         diagnostic.close();
         verify(stands.getFirst()).remove();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {20, 1200})
+    void failedSchedulingRollsBackEverySample(long delay) {
+        var scheduler = plugin.getServer().getScheduler();
+        when(scheduler.runTaskLater(eq(plugin), any(Runnable.class), eq(delay)))
+                .thenThrow(new IllegalStateException("disabled"));
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare"});
+        assertEquals(3, stands.size());
+        for (var stand : stands) {
+            assertNull(diagnostic.snapshot(stand.getUniqueId()));
+            verify(stand).remove();
+        }
+    }
+
+    @Test
+    void failedRemovalDoesNotStrandTheOtherSamples() {
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare"});
+        doThrow(new IllegalStateException("removed")).when(stands.getFirst()).remove();
+        diagnostic.close();
+        for (var stand : stands) {
+            assertNull(diagnostic.snapshot(stand.getUniqueId()));
+            verify(stand).remove();
+        }
     }
 
     @Test
