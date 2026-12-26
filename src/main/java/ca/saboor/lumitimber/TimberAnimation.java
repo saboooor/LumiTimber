@@ -360,8 +360,12 @@ final class TimberAnimation implements AutoCloseable {
 
         if (world == null || !settings.animated() || pieces.isEmpty() || totalActiveBlocks() + pieces.size() > settings.maxEntities()) {
             if (world != null && settings.sounds() && !pieces.isEmpty()) {
-                var sg = pieces.getFirst().data().getSoundGroup();
-                origin.getWorld().playSound(origin, sg.getBreakSound(), SoundCategory.BLOCKS, 1.0f, 1.0f);
+                try {
+                    var sg = pieces.getFirst().data().getSoundGroup();
+                    world.playSound(origin, sg.getBreakSound(), SoundCategory.BLOCKS, 1.0f, 1.0f);
+                } catch (RuntimeException failure) {
+                    plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not play timber break sound", failure);
+                }
             }
             // Immediate drop without animation
             for (Piece piece : pieces) {

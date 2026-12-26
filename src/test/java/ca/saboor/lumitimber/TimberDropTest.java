@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Logger;
 
 import static org.mockito.Mockito.*;
 
@@ -64,6 +65,22 @@ class TimberDropTest {
         when(settings.sounds()).thenReturn(true);
         try (var animation = new TimberAnimation(plugin)) {
             animation.play(List.of(piece), new Location(null, 0, 64, 0), null, null, settings, 0, complete);
+        }
+        verify(forest).dropItemNaturally(branch, loot);
+        verify(complete).run();
+    }
+
+    @Test
+    void immediateSoundFailureStillDeliversLootAndCompletes() {
+        when(settings.sounds()).thenReturn(true);
+        when(settings.realisticDrops()).thenReturn(true);
+        when(plugin.getLogger()).thenReturn(mock(Logger.class));
+        var data = mock(BlockData.class);
+        when(data.getSoundGroup()).thenThrow(new IllegalStateException("sound"));
+        var piece = new TimberAnimation.Piece(branch, data, List.of(loot), true);
+        var complete = mock(Runnable.class);
+        try (var animation = new TimberAnimation(plugin)) {
+            animation.play(List.of(piece), origin, null, null, settings, 0, complete);
         }
         verify(forest).dropItemNaturally(branch, loot);
         verify(complete).run();
