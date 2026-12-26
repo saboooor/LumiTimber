@@ -356,18 +356,16 @@ final class TimberAnimation implements AutoCloseable {
 
     void play(List<Piece> pieces, Location origin, Vector direction, Player player, Settings settings, int chainDepth, Runnable onComplete) {
         World world = origin.getWorld();
-        if (world == null) return;
-
         Location stump = origin.toBlockLocation().add(0.5, 0, 0.5);
 
-        if (!settings.animated() || pieces.isEmpty() || totalActiveBlocks() + pieces.size() > settings.maxEntities()) {
-            if (settings.sounds() && !pieces.isEmpty()) {
+        if (world == null || !settings.animated() || pieces.isEmpty() || totalActiveBlocks() + pieces.size() > settings.maxEntities()) {
+            if (world != null && settings.sounds() && !pieces.isEmpty()) {
                 var sg = pieces.getFirst().data().getSoundGroup();
                 origin.getWorld().playSound(origin, sg.getBreakSound(), SoundCategory.BLOCKS, 1.0f, 1.0f);
             }
             // Immediate drop without animation
             for (Piece piece : pieces) {
-                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : stump, player, settings);
+                dropLoot(piece.drops(), world == null || settings.realisticDrops() ? piece.source() : stump, player, settings);
             }
             if (onComplete != null) onComplete.run();
             return;

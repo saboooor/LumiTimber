@@ -58,6 +58,18 @@ class TimberDropTest {
     }
 
     @Test
+    void detachedOriginStillDeliversSourceLootAndCompletes() {
+        var piece = new TimberAnimation.Piece(branch, mock(BlockData.class), List.of(loot), true);
+        var complete = mock(Runnable.class);
+        when(settings.sounds()).thenReturn(true);
+        try (var animation = new TimberAnimation(plugin)) {
+            animation.play(List.of(piece), new Location(null, 0, 64, 0), null, null, settings, 0, complete);
+        }
+        verify(forest).dropItemNaturally(branch, loot);
+        verify(complete).run();
+    }
+
+    @Test
     void inventoryOverflowUsesPlayerWorldAfterTeleport() {
         World destination = mock(World.class);
         Player player = mock(Player.class);
