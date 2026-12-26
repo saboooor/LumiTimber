@@ -34,7 +34,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     private NamespacedKey toggleKey;
     private NamespacedKey lastChopKey;
     private final Set<Location> protectedSaplings = ConcurrentHashMap.newKeySet();
-    private boolean probing;
+    private TreeProtection protection;
 
     @Override
     public void onEnable() {
@@ -48,6 +48,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
 
         placed = new PlacedBlocks(this);
+        protection = new TreeProtection(getServer().getPluginManager(), placed);
         toggleKey = new NamespacedKey(this, "disabled");
         lastChopKey = new NamespacedKey(this, "last_chop");
         animation = new TimberAnimation(this);
@@ -116,7 +117,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onOrdinaryBreak(BlockBreakEvent event) {
-        if (!probing) {
+        if (!protection.probing()) {
             placed.set(event.getBlock(), false);
         }
     }
@@ -172,7 +173,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChop(BlockBreakEvent event) {
-        if (probing) return;
+        if (protection.probing()) return;
 
         Block initial = event.getBlock();
         Player player = event.getPlayer();
@@ -297,25 +298,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             }
         }
 
-        // Probe external protection plugins (WorldGuard, GriefPrevention, Towny, CoreProtect, etc.)
-        probing = true;
-        try {
-            for (Block b : snapshots.keySet()) {
-                if (!b.equals(initial)) {
-                    BlockBreakEvent check = new BlockBreakEvent(b, player);
-                    getServer().getPluginManager().callEvent(check);
-                    if (check.isCancelled()) {
-                        event.setCancelled(true);
-                        return;
-                    }
-                }
-            }
-        } finally {
-            probing = false;
-        }
-
-        // Cancel original vanilla break so we take full control over removal & animation
+        // Take over the original break even if an external listener invalidates the snapshot.
         event.setCancelled(true);
+        if (!protection.allows(snapshots, player, initial)) return;
 
         // Record cooldown timestamp
         player.getPersistentDataContainer().set(lastChopKey, PersistentDataType.LONG, System.currentTimeMillis());
@@ -466,21 +451,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             }
         }
 
-        // Check protection with simulated event
-        if (player != null) {
-            probing = true;
-            try {
-                for (Block b : snapshots.keySet()) {
-                    BlockBreakEvent check = new BlockBreakEvent(b, player);
-                    getServer().getPluginManager().callEvent(check);
-                    if (check.isCancelled()) {
-                        return;
-                    }
-                }
-            } finally {
-                probing = false;
-            }
-        }
+        // A domino impact has no original break event, so check every block.
+        if (player != null && !protection.allows(snapshots, player, null)) return;
 
         // Sound cue for domino collision crack
         if (settings.sounds()) {
