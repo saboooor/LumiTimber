@@ -43,6 +43,10 @@ class BedrockCarrierTest {
         when(carrier.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
         when(world.createEntity(any(Location.class), eq(ArmorStand.class))).thenReturn(carrier);
         when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
+        Player viewer = mock(Player.class);
+        when(viewer.getWorld()).thenReturn(world);
+        when(viewer.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(world.getPlayers()).thenReturn(List.of(viewer));
         renderer.install((uuid, frame) -> fail("Unexpected frame"), uuid -> true, Set.of("oak_log"));
     }
 
