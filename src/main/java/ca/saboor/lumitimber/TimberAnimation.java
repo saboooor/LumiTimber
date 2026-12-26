@@ -44,6 +44,7 @@ final class TimberAnimation implements AutoCloseable {
         final UUID id = UUID.randomUUID();
         final World world;
         final Location pivot;
+        final Location stumpCenter;
         final Vector fallDir;
         final Vector3f rotationAxis;
         final List<DisplayPiece> pieces;
@@ -63,11 +64,12 @@ final class TimberAnimation implements AutoCloseable {
         int bounceTicks = 0;
         float impactAngleRad = 0.0f;
 
-        ActiveTreeFall(World world, Location pivot, Vector fallDir, Vector3f rotationAxis,
+        ActiveTreeFall(World world, Location pivot, Location stumpCenter, Vector fallDir, Vector3f rotationAxis,
                        List<DisplayPiece> pieces, Vector3f highestTrunkOffset, BlockData initialLogData,
                        Player player, Settings settings, int chainDepth, Runnable onComplete) {
             this.world = world;
             this.pivot = pivot;
+            this.stumpCenter = stumpCenter;
             this.fallDir = fallDir;
             this.rotationAxis = rotationAxis;
             this.pieces = pieces;
@@ -397,6 +399,9 @@ final class TimberAnimation implements AutoCloseable {
             }
         }
 
+        Location stumpCenter = pivot.clone();
+        pivot.add(hingeOffset(stumpCenter, fallDir, pieces));
+
         // Rotation axis: perpendicular to up-vector and fall direction: axis = (0, 1, 0) x (dx, 0, dz) = (dz, 0, -dx)
         Vector3f rotationAxis = new Vector3f((float) fallDir.getZ(), 0.0f, (float) -fallDir.getX()).normalize();
 
@@ -460,7 +465,7 @@ final class TimberAnimation implements AutoCloseable {
         }
 
         ActiveTreeFall fall = new ActiveTreeFall(
-                world, pivot, fallDir, rotationAxis, displayPieces, highestTrunkOffset,
+                world, pivot, stumpCenter, fallDir, rotationAxis, displayPieces, highestTrunkOffset,
                 pieces.getFirst().data(), player, settings, chainDepth, onComplete
         );
         active.put(fall.id, fall);
@@ -470,6 +475,32 @@ final class TimberAnimation implements AutoCloseable {
         for (ActiveTreeFall fall : List.copyOf(active.values())) {
             fall.tick();
         }
+    }
+
+    static Vector hingeOffset(Location stump, Vector direction, List<Piece> pieces) {
+        // Pivot around the supporting edge of the cut face. For a 2x2 trunk,
+        // choose the adjacent base log furthest along the final fall direction.
+        int frontX = 0, frontZ = 0;
+        double best = 0;
+        for (Piece piece : pieces) {
+            Location source = piece.source();
+            if (!piece.isLog() || source.getBlockY() != stump.getBlockY()) continue;
+            int dx = source.getBlockX() - stump.getBlockX();
+            int dz = source.getBlockZ() - stump.getBlockZ();
+            if (Math.abs(dx) > 1 || Math.abs(dz) > 1) continue;
+            double projection = dx * direction.getX() + dz * direction.getZ();
+            if (projection > best) {
+                best = projection;
+                frontX = dx;
+                frontZ = dz;
+            }
+        }
+        // Stay inside the loaded base block when its edge lies on a chunk border.
+        return new Vector(frontX + edge(direction.getX()), 0, frontZ + edge(direction.getZ()));
+    }
+
+    private static double edge(double component) {
+        return Math.abs(component) < 1e-7 ? 0 : Math.copySign(0.5 - 1e-6, component);
     }
 
     private void finishFall(ActiveTreeFall fall, Quaternionf finalQ) {
@@ -505,10 +536,10 @@ final class TimberAnimation implements AutoCloseable {
                         dropLoc.setY(groundY + 0.2);
                     }
                 } else {
-                    dropLoc = pivot;
+                    dropLoc = fall.stumpCenter;
                 }
             } else {
-                dropLoc = pivot;
+                dropLoc = fall.stumpCenter;
             }
 
             if (fall.settings.particles() && dp.piece.isLog()) {
