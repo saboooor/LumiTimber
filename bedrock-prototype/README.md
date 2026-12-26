@@ -45,6 +45,13 @@ Carriers are hidden from Java viewers and shown only to Bedrock connections.
 Ordinary armor stands are unaffected. The server continues to own drops,
 damage, terrain impact, bounce, domino effects, and replanting.
 
+For a rigid canopy on flat ground, set `animation.canopy-contact: true` and
+reload. The tree can stop when a leaf reaches a solid upper face at the cut
+height. This changes the impact angle, including the location of damage,
+domino checks and realistic drops, for both clients. It is off by default.
+Very low branches still tilt at least 45 degrees. This check does not model
+uneven terrain or foliage bending.
+
 Check these with both clients:
 
 - Trees falling north, south, east, west, and diagonally: position, hinge, rotation.

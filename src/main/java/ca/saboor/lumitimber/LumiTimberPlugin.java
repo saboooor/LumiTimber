@@ -540,6 +540,10 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
     }
 
+    boolean canopyContactEnabled() {
+        return getConfig().getBoolean("animation.canopy-contact", false);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onChunkUnload(ChunkUnloadEvent event) {
         animation.unload(event.getChunk());

@@ -3,6 +3,7 @@ package ca.saboor.lumitimber;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Leaves;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Display;
@@ -78,7 +79,15 @@ final class TimberAnimation implements AutoCloseable {
             this.chainDepth = chainDepth;
             this.onComplete = onComplete;
             this.totalDurationTicks = Math.max(10, settings.animationDurationTicks());
-            this.maxAngleRad = (float) Math.toRadians(88.0);
+            float limit = (float) Math.toRadians(88);
+            if (plugin.canopyContactEnabled()) {
+                for (DisplayPiece piece : pieces) {
+                    if (piece.piece.data() instanceof Leaves) {
+                        limit = CanopyContact.limit(pivot, fallDir, piece.initialOffset, limit);
+                    }
+                }
+            }
+            this.maxAngleRad = limit;
         }
 
         void tick() {

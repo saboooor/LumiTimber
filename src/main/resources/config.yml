@@ -38,6 +38,9 @@ animation:
   enabled: true
   # Small impact rebound/bounce when the tree hits the ground.
   bounce: true
+  # Limit rotation when leaves reach a solid surface level with the stump.
+  # Off by default to preserve the original fall. Low canopies still tilt at least 45 degrees.
+  canopy-contact: false
   # Duration of the fall animation in ticks (52 ticks ≈ 2.6 seconds).
   fall-duration-ticks: 52
   # Maximum simultaneous active display blocks across all running timber animations.
