@@ -559,33 +559,29 @@ final class TimberAnimation implements AutoCloseable {
 
     private void dropLoot(List<ItemStack> drops, Location loc, Player player, Settings settings) {
         if (drops == null || drops.isEmpty()) return;
-        try {
-            deliverLoot(drops, loc, player, settings);
-        } catch (RuntimeException failure) {
-            // Some items may have reached the player. Never retry a partial delivery.
-            plugin.getLogger().log(Level.WARNING, "Could not deliver timber drops at " + loc, failure);
+        for (ItemStack item : drops) {
+            deliverItem(item, loc, player, settings);
         }
     }
 
-    private void deliverLoot(List<ItemStack> drops, Location loc, Player player, Settings settings) {
-        if (settings.addItemsToInventory() && player != null && player.isOnline()) {
-            for (ItemStack item : drops) {
+    private void deliverItem(ItemStack item, Location loc, Player player, Settings settings) {
+        try {
+            if (settings.addItemsToInventory() && player != null && player.isOnline()) {
                 var leftover = player.getInventory().addItem(item);
                 for (ItemStack overflow : leftover.values()) {
                     if (loc.getWorld() != null) {
                         loc.getWorld().dropItemNaturally(player.getLocation(), overflow);
                     }
                 }
-            }
-        } else {
-            if (loc.getWorld() != null && loc.getY() >= loc.getWorld().getMinHeight()) {
+            } else if (loc.getWorld() != null && loc.getY() >= loc.getWorld().getMinHeight()) {
                 int cx = loc.getBlockX() >> 4, cz = loc.getBlockZ() >> 4;
                 if (loc.getWorld().isChunkLoaded(cx, cz)) {
-                    for (ItemStack item : drops) {
-                        loc.getWorld().dropItemNaturally(loc, item);
-                    }
+                    loc.getWorld().dropItemNaturally(loc, item);
                 }
             }
+        } catch (RuntimeException failure) {
+            // This stack may have been partly delivered. Continue with the next one.
+            plugin.getLogger().log(Level.WARNING, "Could not deliver timber drop at " + loc, failure);
         }
     }
 

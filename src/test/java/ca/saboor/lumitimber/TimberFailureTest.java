@@ -6,7 +6,9 @@ import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -122,6 +124,38 @@ class TimberFailureTest {
         verify(world).dropItemNaturally(any(Location.class), eq(remaining));
         verify(done).run();
         verify(first, never()).remove();
+    }
+
+    @Test
+    void failedStackDoesNotDiscardTheOtherDropsFromTheSamePiece() {
+        var failed = mock(ItemStack.class);
+        var remaining = mock(ItemStack.class);
+        when(world.dropItemNaturally(any(Location.class), eq(failed))).thenThrow(new IllegalStateException("drop"));
+        var piece = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(failed, remaining), true);
+        animation.play(List.of(piece), stump, new Vector(1, 0, 0), null, settings, 0, done);
+        advance(20);
+        verify(world).dropItemNaturally(any(Location.class), eq(failed));
+        verify(world).dropItemNaturally(any(Location.class), eq(remaining));
+        verify(done).run();
+    }
+
+    @Test
+    void failedInventoryStackIsNotRetriedOrDroppedAgain() {
+        var player = mock(Player.class);
+        var inventory = mock(PlayerInventory.class);
+        when(settings.addItemsToInventory()).thenReturn(true);
+        when(player.isOnline()).thenReturn(true);
+        when(player.getInventory()).thenReturn(inventory);
+        var failed = mock(ItemStack.class);
+        var remaining = mock(ItemStack.class);
+        when(inventory.addItem(failed)).thenThrow(new IllegalStateException("partial delivery"));
+        var piece = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(failed, remaining), true);
+        animation.play(List.of(piece), stump, new Vector(1, 0, 0), player, settings, 0, done);
+        advance(20);
+        verify(inventory).addItem(failed);
+        verify(inventory).addItem(remaining);
+        verify(world, never()).dropItemNaturally(any(Location.class), any(ItemStack.class));
+        verify(done).run();
     }
 
     @Test
