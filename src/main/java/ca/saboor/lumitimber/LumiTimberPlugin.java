@@ -87,16 +87,12 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
                 return true;
             }
         }
-        return false;
-    }
-
-    private boolean tracksPlacement(Block block) {
-        return isTreeMaterial(block) || TreeAttachments.tracks(block.getType().name());
+        return TreeAttachments.tracks(name);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
-        if (tracksPlacement(event.getBlockPlaced())) {
+        if (isTreeMaterial(event.getBlockPlaced())) {
             placed.set(event.getBlockPlaced(), true);
         }
     }
@@ -111,7 +107,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
         for (Block b : event.blockList()) {
-            if (tracksPlacement(b)) {
+            if (isTreeMaterial(b)) {
                 placed.set(b, false);
             }
         }
@@ -120,7 +116,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
         for (Block b : event.blockList()) {
-            if (tracksPlacement(b)) {
+            if (isTreeMaterial(b)) {
                 placed.set(b, false);
             }
         }
@@ -146,10 +142,10 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
                 if (Boolean.TRUE.equals(entry.getValue())) {
                     Block source = entry.getKey();
                     Block target = source.getRelative(direction);
-                    if (target.getWorld().isChunkLoaded(target.getX() >> 4, target.getZ() >> 4) && tracksPlacement(target)) {
+                    if (target.getWorld().isChunkLoaded(target.getX() >> 4, target.getZ() >> 4) && isTreeMaterial(target)) {
                         placed.set(target, true);
                     }
-                    if (!tracksPlacement(source)) {
+                    if (!isTreeMaterial(source)) {
                         placed.set(source, false);
                     }
                 }
