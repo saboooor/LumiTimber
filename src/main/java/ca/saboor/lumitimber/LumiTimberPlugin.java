@@ -80,6 +80,21 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         protectedSaplings.clear();
     }
 
+    private int damageCost(TreeDetector.Tree tree) {
+        return settings.damagePerLog() ? tree.logs().size() : 1;
+    }
+
+    static boolean protectTool(BlockBreakEvent event, ItemStack tool, int cost) {
+        if (!(tool.getItemMeta() instanceof Damageable meta) || meta.isUnbreakable()) return false;
+        int max = meta.hasMaxDamage() ? meta.getMaxDamage() : tool.getType().getMaxDurability();
+        int remaining = max - meta.getDamage();
+        if (max <= 0 || remaining > cost) return false;
+
+        // Preserve the ordinary one-block break only if the tool can survive it.
+        if (remaining <= 1) event.setCancelled(true);
+        return true;
+    }
+
     private boolean isTreeMaterial(Block block) {
         String name = block.getType().name();
         for (TreeDetector.Definition t : settings.trees()) {
@@ -240,14 +255,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         );
         if (tree == null) return;
 
-        // Tool durability protection
-        int cost = settings.damagePerLog() ? tree.logs().size() : 1;
-        if (settings.protectTool() && tool.getItemMeta() instanceof Damageable meta && !meta.isUnbreakable()) {
-            int maxDur = tool.getType().getMaxDurability();
-            if (maxDur > 0 && meta.getDamage() + cost >= maxDur) {
-                player.sendActionBar(Component.text("Your tool would break from timbering this tree!", NamedTextColor.RED));
-                return;
-            }
+        if (settings.protectTool() && protectTool(event, tool, damageCost(tree))) {
+            player.sendActionBar(Component.text("Your tool would break from timbering this tree!", NamedTextColor.RED));
+            return;
         }
 
         // Snapshot blocks including snow layers resting directly on top of tree leaves/logs
@@ -361,8 +371,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
         // Apply tool durability damage if triggered directly by player chop
         if (applyDurability && player != null && tool != null) {
-            int cost = settings.damagePerLog() ? tree.logs().size() : 1;
-            player.getInventory().setItemInMainHand(tool.damage(cost, player));
+            player.getInventory().setItemInMainHand(tool.damage(damageCost(tree), player));
         }
 
         // Replant sapling
