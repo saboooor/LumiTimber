@@ -7,11 +7,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class BedrockTransformTest {
+    private final BedrockTreeRenderer renderer = new BedrockTreeRenderer(null);
+
+    @Test
+    void sharesRotationAcrossPiecesButKeepsFrameArraysAndChangingAnglesIndependent() {
+        int[] conversions = {0};
+        Quaternionf rotation = new Quaternionf() {
+            @Override public Vector3f getEulerAnglesXYZ(Vector3f dest) {
+                conversions[0]++;
+                return super.getEulerAnglesXYZ(dest);
+            }
+        };
+        rotation.rotationZ(0.7f);
+        float[] first = renderer.frame(rotation, new float[]{0.2f, 0.4f, 0.1f});
+        for (int i = 0; i < 200; i++) {
+            float[] frame = renderer.frame(rotation, new float[]{1, 1, 1});
+            assertEquals(first[5], frame[5]);
+            frame[5] = 0;
+        }
+        assertEquals(1, conversions[0]);
+        assertEquals(0.2f, first[6]);
+        rotation.rotationZ(1.1f);
+        assertEquals(-Math.toDegrees(1.1), renderer.frame(rotation, new float[]{1, 1, 1})[5], 0.0001);
+        assertEquals(2, conversions[0]);
+        assertEquals(-Math.toDegrees(0.7), first[5], 0.0001);
+    }
+
     @Test
     void everyAnimationFrameIncludesTheCapturedBiomeRgb() {
         float[] forest = {0x59 / 255f, 0xAE / 255f, 0x30 / 255f};
         for (float angle : new float[]{0, 30, 60, 88}) {
-            float[] frame = BedrockTreeRenderer.frame(new Quaternionf().rotationX((float) Math.toRadians(angle)), forest);
+            float[] frame = renderer.frame(new Quaternionf().rotationX((float) Math.toRadians(angle)), forest);
             assertEquals(9, frame.length);
             for (int i = 0; i < 3; i++) {
                 assertEquals(0, frame[i]);

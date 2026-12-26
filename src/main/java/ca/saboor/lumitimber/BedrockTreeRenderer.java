@@ -24,6 +24,9 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private final Map<UUID, State> states = new ConcurrentHashMap<>();
     private final Map<UUID, ArmorStand> carriers = new ConcurrentHashMap<>();
     private final Set<UUID> javaDisplays = ConcurrentHashMap.newKeySet();
+    // Only the Paper animation thread writes this cache. Published arrays stay immutable.
+    private final Quaternionf lastRotation = new Quaternionf();
+    private float[] lastOrientation = new float[6];
     private volatile BiConsumer<UUID, float[]> updater;
     private volatile Predicate<UUID> bedrockPlayer;
     private volatile Set<String> supported = Set.of();
@@ -133,13 +136,17 @@ final class BedrockTreeRenderer implements AutoCloseable {
         return rotation.transform(new Vector3f(offset).add(0.5f, 0.5f, 0.5f));
     }
 
-    private static float[] orientation(Quaternionf rotation) {
-        float[] values = transform(new Vector3f(), rotation);
-        values[0] = values[1] = values[2] = 0;
-        return values;
+    private float[] orientation(Quaternionf rotation) {
+        // A rigid tree has one rotation shared by every carrier in the frame.
+        if (!lastRotation.equals(rotation.x, rotation.y, rotation.z, rotation.w)) {
+            lastRotation.set(rotation);
+            lastOrientation = transform(new Vector3f(), rotation);
+            lastOrientation[0] = lastOrientation[1] = lastOrientation[2] = 0;
+        }
+        return lastOrientation;
     }
 
-    static float[] frame(Quaternionf rotation, float[] tint) {
+    float[] frame(Quaternionf rotation, float[] tint) {
         float[] values = java.util.Arrays.copyOf(orientation(rotation), 9);
         System.arraycopy(tint, 0, values, 6, 3);
         return values;
