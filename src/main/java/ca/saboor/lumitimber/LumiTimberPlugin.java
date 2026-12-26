@@ -139,35 +139,14 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPistonExtend(BlockPistonExtendEvent event) {
-        movePistonMarkers(event.getBlocks(), event.getDirection());
+        placed.move(event.getBlocks(), event.getDirection());
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPistonRetract(BlockPistonRetractEvent event) {
-        movePistonMarkers(event.getBlocks(), event.getDirection());
-    }
-
-    private void movePistonMarkers(List<Block> blocks, BlockFace direction) {
-        Map<Block, Boolean> markers = new LinkedHashMap<>();
-        for (Block b : blocks) {
-            markers.put(b, placed.contains(b));
-        }
-        getServer().getScheduler().runTask(this, () -> {
-            for (var entry : markers.entrySet()) {
-                if (Boolean.TRUE.equals(entry.getValue())) {
-                    Block source = entry.getKey();
-                    Block target = source.getRelative(direction);
-                    if (target.getWorld().isChunkLoaded(target.getX() >> 4, target.getZ() >> 4) && isTreeMaterial(target)) {
-                        placed.set(target, true);
-                    }
-                    if (!isTreeMaterial(source)) {
-                        placed.set(source, false);
-                    }
-                }
-            }
-        });
+        placed.move(event.getBlocks(), event.getDirection());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
