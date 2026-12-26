@@ -109,6 +109,25 @@ public final class TreeDetector {
         defs.removeIf(d -> !(isLog ? d.logs : d.leaves).contains(material));
     }
 
+    Tree detectDomino(Access world, Pos struck, List<Definition> definitions, Options options) {
+        if (!options.upwards) return detect(world, struck, definitions, options);
+
+        // A collision is not a player cut. Start the ordinary upward search at the
+        // bottom of the struck column, without crossing placed or unrelated logs.
+        List<Definition> matching = new ArrayList<>(definitions);
+        Pos base = struck;
+        if (!matches(world, base, matching, true)) return null;
+        narrow(world, base, matching, true);
+        for (int height = 1; ; height++) {
+            Pos below = base.add(0, -1, 0);
+            if (!matches(world, below, matching, true)) break;
+            if (height >= options.maxLogs) return null;
+            base = below;
+            narrow(world, base, matching, true);
+        }
+        return detect(world, base, matching, options);
+    }
+
     public Tree detect(Access world, Pos start, List<Definition> definitions, Options options) {
         List<Definition> defs = new ArrayList<>(definitions);
         if (!matches(world, start, defs, true)) return null;
