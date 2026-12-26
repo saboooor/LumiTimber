@@ -30,7 +30,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private volatile Set<String> supported = Set.of();
     private UUID viewerWorld;
     private long viewerTick = Long.MIN_VALUE;
-    private boolean hasViewer;
+    private final Set<UUID> viewers = new java.util.HashSet<>();
 
     BedrockTreeRenderer(LumiTimberPlugin plugin) { this.plugin = plugin; }
 
@@ -51,13 +51,18 @@ final class BedrockTreeRenderer implements AutoCloseable {
     }
 
     private boolean hasViewer(World world) {
-        // The entire spawn loop runs on the Paper thread. Cache only a world ID
-        // and the decision, never a reference to a player or an unloaded world.
+        // The spawn loop runs on the Paper thread. Keep only IDs so an idle
+        // renderer never holds a disconnected player or an unloaded world.
         long tick = world.getGameTime();
         if (tick != viewerTick || !java.util.Objects.equals(viewerWorld, world.getUID())) {
+            viewers.clear();
             try {
-                hasViewer = world.getPlayers().stream().anyMatch(p -> isBedrockPlayer(p.getUniqueId()));
+                for (Player player : world.getPlayers()) {
+                    UUID id = player.getUniqueId();
+                    if (isBedrockPlayer(id)) viewers.add(id);
+                }
             } catch (RuntimeException exception) {
+                viewers.clear();
                 updater = null;
                 plugin.getLogger().warning("Bedrock viewer lookup failed: " + exception);
                 return false;
@@ -65,7 +70,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
             viewerWorld = world.getUID();
             viewerTick = tick;
         }
-        return hasViewer;
+        return !viewers.isEmpty();
     }
 
     ArmorStand spawn(Location pivot, Location source, BlockData data, Vector3f offset, UUID display) {
@@ -105,11 +110,16 @@ final class BedrockTreeRenderer implements AutoCloseable {
         return carrier;
     }
 
-    void show(Player player) { carriers.values().forEach(carrier -> show(player, carrier)); }
+    void show(Player player) {
+        // A join or world change can happen within a previously cached tick.
+        viewerTick = Long.MIN_VALUE;
+        if (carriers.isEmpty() || updater == null || !hasViewer(player.getWorld())
+                || !viewers.contains(player.getUniqueId())) return;
+        carriers.values().forEach(carrier -> show(player, carrier));
+    }
 
     private void show(Player player, ArmorStand carrier) {
-        Predicate<UUID> predicate = bedrockPlayer;
-        if (predicate != null && player.getWorld().equals(carrier.getWorld()) && predicate.test(player.getUniqueId())) {
+        if (viewers.contains(player.getUniqueId()) && player.getWorld().equals(carrier.getWorld())) {
             player.showEntity(plugin, carrier);
         }
     }

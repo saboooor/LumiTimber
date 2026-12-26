@@ -1,6 +1,7 @@
 package ca.saboor.lumitimber;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
@@ -8,6 +9,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
@@ -20,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
@@ -55,6 +58,58 @@ class BedrockAudienceTest {
         when(world.getPlayers()).thenReturn(List.of(java, bedrock));
         assertFalse(renderer.waitingForViewer(world));
         verify(world, times(2)).getPlayers();
+    }
+
+    @Test
+    void mixedWorldChecksEachSessionOnceAcrossAllPieces() {
+        var renderer = new BedrockTreeRenderer(plugin);
+        when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
+        when(plugin.getConfig()).thenReturn(new YamlConfiguration());
+        when(plugin.namespace()).thenReturn("lumitimber");
+        var java = mock(Player.class);
+        var bedrock = mock(Player.class);
+        for (Player player : List.of(java, bedrock)) {
+            when(player.getWorld()).thenReturn(world);
+            when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+        }
+        when(world.getPlayers()).thenReturn(List.of(java, bedrock));
+        var lookups = new AtomicInteger();
+        UUID bedrockId = bedrock.getUniqueId();
+        renderer.install((uuid, frame) -> fail(), uuid -> {
+            lookups.incrementAndGet();
+            return uuid.equals(bedrockId);
+        }, Set.of("oak_log"));
+
+        var data = mock(BlockData.class);
+        when(data.getMaterial()).thenReturn(Material.OAK_LOG);
+        var carrier = mock(ArmorStand.class);
+        when(carrier.getWorld()).thenReturn(world);
+        when(carrier.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(carrier.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+        when(world.spawn(any(Location.class), eq(ArmorStand.class),
+                org.mockito.ArgumentMatchers.<Consumer<ArmorStand>>any())).thenAnswer(call -> {
+            call.<Consumer<ArmorStand>>getArgument(2).accept(carrier);
+            return carrier;
+        });
+        when(world.createEntity(any(Location.class), eq(ArmorStand.class))).thenReturn(carrier);
+        when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
+
+        for (int i = 0; i < 100; i++) {
+            assertSame(carrier, renderer.spawn(stump, stump, data, new Vector3f(), UUID.randomUUID()));
+        }
+        verify(bedrock, times(100)).showEntity(plugin, carrier);
+        verify(java, never()).showEntity(eq(plugin), any());
+        assertEquals(2, lookups.get());
+        when(world.getGameTime()).thenReturn(1L);
+        when(world.getPlayers()).thenReturn(List.of(java));
+        assertTrue(renderer.waitingForViewer(world));
+        assertEquals(3, lookups.get());
+        when(world.getPlayers()).thenReturn(List.of(java, bedrock));
+        renderer.show(bedrock);
+        verify(bedrock, times(101)).showEntity(plugin, carrier);
+        assertFalse(renderer.waitingForViewer(world));
+        assertEquals(5, lookups.get());
+        renderer.close();
     }
 
     @Test
