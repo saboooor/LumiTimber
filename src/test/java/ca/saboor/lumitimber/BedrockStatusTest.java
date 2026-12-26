@@ -5,6 +5,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -30,11 +31,26 @@ class BedrockStatusTest {
     }
 
     private String report() {
-        CommandSender sender = mock(CommandSender.class);
+        return report(mock(CommandSender.class));
+    }
+
+    private String report(CommandSender sender) {
         renderer.sendStatus(sender);
         var capture = ArgumentCaptor.forClass(Component.class);
         verify(sender, atLeastOnce()).sendMessage(capture.capture());
         return String.join("\n", capture.getAllValues().stream().map(c -> ((TextComponent) c).content()).toList());
+    }
+
+    @Test
+    void reportsDisabledAnimationAndKeepsWorkingWhenTheExtensionFails() {
+        plugin.getConfig().set("animation.enabled", false);
+        renderer.install((id, frame) -> fail(), id -> { throw new IllegalStateException("offline"); }, Set.of());
+        renderer.installPackStatus("0.2.10", () -> { throw new IllegalStateException("unavailable"); });
+        String message = report(mock(Player.class));
+        assertTrue(message.contains("animation.enabled"));
+        assertTrue(message.contains("Could not check your Geyser session"));
+        assertTrue(message.contains("Extension 0.2.10 | pack list unavailable"));
+        assertFalse(message.contains("registered pack"));
     }
 
     @Test

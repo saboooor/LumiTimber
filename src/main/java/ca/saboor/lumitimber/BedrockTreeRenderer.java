@@ -105,6 +105,10 @@ final class BedrockTreeRenderer implements AutoCloseable {
                 + (configured ? "enabled" : "disabled") + " | bridge v" + plugin.bedrockTreeBridgeVersion()
                 + (connected ? " connected" : " disconnected");
         sender.sendMessage(Component.text(heading, connected && configured ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        if (!plugin.getConfig().getBoolean("animation.enabled", true)) {
+            sender.sendMessage(Component.text("Tree falls are disabled. Enable animation.enabled and reload LumiTimber.",
+                    NamedTextColor.YELLOW));
+        }
         if (!connected) {
             sender.sendMessage(Component.text("Check the LumiTimber extension in Geyser-Spigot and restart the server.",
                     NamedTextColor.YELLOW));
@@ -113,17 +117,29 @@ final class BedrockTreeRenderer implements AutoCloseable {
 
         sender.sendMessage(Component.text(supported.size() + " materials | " + states.size() + " active carriers"));
         if (sender instanceof Player player) {
-            boolean bedrock = isBedrockPlayer(player.getUniqueId());
-            sender.sendMessage(Component.text(bedrock ? "Geyser recognizes this Bedrock session."
-                    : "Geyser has no Bedrock session for this player."));
+            try {
+                boolean bedrock = isBedrockPlayer(player.getUniqueId());
+                sender.sendMessage(Component.text(bedrock ? "Geyser recognizes this Bedrock session."
+                        : "Geyser has no Bedrock session for this player."));
+            } catch (RuntimeException failure) {
+                plugin.getLogger().warning("Bedrock session lookup failed: " + failure);
+                sender.sendMessage(Component.text("Could not check your Geyser session.", NamedTextColor.YELLOW));
+            }
         }
         if (packVersions == null) {
             sender.sendMessage(Component.text("Extension and pack versions unavailable. Update the Geyser extension for details.",
                     NamedTextColor.YELLOW));
             return;
         }
-        List<String> packs = packVersions.get();
         String prefix = "Extension " + extensionVersion + " | ";
+        List<String> packs;
+        try {
+            packs = packVersions.get();
+        } catch (RuntimeException failure) {
+            plugin.getLogger().warning("Bedrock pack lookup failed: " + failure);
+            sender.sendMessage(Component.text(prefix + "pack list unavailable. Check the server log.", NamedTextColor.YELLOW));
+            return;
+        }
         if (packs == null) {
             sender.sendMessage(Component.text(prefix + "waiting for Geyser's pack list.", NamedTextColor.YELLOW));
         } else if (packs.isEmpty()) {
@@ -208,10 +224,10 @@ final class BedrockTreeRenderer implements AutoCloseable {
     }
 
     @Override public void close() {
-        updater = null;
-        bedrockPlayer = null;
         packVersions = null;
         extensionVersion = null;
+        updater = null;
+        bedrockPlayer = null;
         carriers.values().forEach(ArmorStand::remove);
         carriers.clear();
         states.clear();

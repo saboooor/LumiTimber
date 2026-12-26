@@ -42,8 +42,9 @@ rendering continues to work without the extension.
 Run `/timber bedrockstatus` from the console or with the
 `lumitimber.bedrocktest` permission. It reports whether Bedrock rendering is
 enabled, the bridge connection, registered materials, active carriers, and
-the extension and pack versions. Players also see whether Geyser recognizes
-their session. The command does not spawn entities.
+the extension and pack versions. It flags disabled tree animations. Players
+also see whether Geyser recognizes their session. A failed lookup leaves
+the other checks available. The command does not spawn entities.
 
 A missing or mismatched pack means Geyser did not register exactly one
 LumiTimber pack matching the extension version. Check the pack directory,
