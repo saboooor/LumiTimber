@@ -358,13 +358,7 @@ final class TimberAnimation implements AutoCloseable {
         World world = origin.getWorld();
         if (world == null) return;
 
-        // Stump cut hinge pivot point (centered at the bottom face of the cut log)
-        Location pivot = new Location(
-                world,
-                origin.getBlockX() + 0.5,
-                origin.getBlockY(),
-                origin.getBlockZ() + 0.5
-        );
+        Location stump = origin.toBlockLocation().add(0.5, 0, 0.5);
 
         if (!settings.animated() || pieces.isEmpty() || totalActiveBlocks() + pieces.size() > settings.maxEntities()) {
             if (settings.sounds() && !pieces.isEmpty()) {
@@ -373,11 +367,13 @@ final class TimberAnimation implements AutoCloseable {
             }
             // Immediate drop without animation
             for (Piece piece : pieces) {
-                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : pivot, player, settings);
+                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : stump, player, settings);
             }
             if (onComplete != null) onComplete.run();
             return;
         }
+
+        Location pivot = stump.clone();
 
         // Fall direction
         Vector fallDir = direction != null ? direction.clone().setY(0) : new Vector(1, 0, 0);
@@ -440,7 +436,7 @@ final class TimberAnimation implements AutoCloseable {
                 }
             } catch (RuntimeException e) {
                 plugin.getLogger().warning("Failed to spawn BlockDisplay for timber piece: " + e.getMessage());
-                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : pivot, player, settings);
+                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : stump, player, settings);
             }
         }
 
