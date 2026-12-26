@@ -5,6 +5,8 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -41,15 +43,17 @@ class ConfigurationReloadTest {
         assertSame(initial, plugin.getConfig());
     }
 
-    @Test
-    void itemOnlySaplingIsRejectedBeforeAnyBlocksCanBeRemoved() throws IOException {
+    @ParameterizedTest
+    @ValueSource(strings = {"STICK", "MISSING_SAPLING"})
+    void invalidSaplingKeepsTheActiveConfiguration(String sapling) throws IOException {
+        FileConfiguration initial = plugin.getConfig();
         Files.writeString(config, """
                 trees:
                   custom:
                     logs: [LOG]
                     leaves: [LEAVES]
-                    sapling: STICK
-                """);
+                    sapling: %s
+                """.formatted(sapling));
         Material block = mock(Material.class);
         when(block.isBlock()).thenReturn(true);
         when(block.name()).thenReturn("TEST_BLOCK");
@@ -61,6 +65,7 @@ class ConfigurationReloadTest {
             var failure = assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
             assertTrue(failure.getMessage().contains("trees.custom.sapling"));
         }
+        assertSame(initial, plugin.getConfig());
         assertFalse(plugin.getConfig().getBoolean("bedrock.enabled"));
     }
 

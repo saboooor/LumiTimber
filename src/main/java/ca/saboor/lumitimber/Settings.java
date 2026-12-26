@@ -60,10 +60,7 @@ public record Settings(
             }
             String sapling = t.getString("sapling", "");
             Material saplingMat = Material.matchMaterial(sapling);
-            if (saplingMat == null) {
-                continue;
-            }
-            if (!saplingMat.isBlock() || saplingMat.isAir()) {
+            if (saplingMat == null || !saplingMat.isBlock() || saplingMat.isAir()) {
                 throw new IllegalArgumentException("trees." + key + ".sapling must be a placeable block.");
             }
             trees.add(new TreeDetector.Definition(
