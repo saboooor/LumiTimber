@@ -15,6 +15,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +34,47 @@ final class BedrockPrototype implements AutoCloseable {
     boolean contains(UUID uuid) { return registered.contains(uuid); }
     void acknowledge(UUID uuid) {
         if (registered.contains(uuid)) mapped.add(uuid);
+    }
+
+    void preview(Player player, String[] args, TimberAnimation animation, Settings settings) {
+        String name = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "oak";
+        var species = TreePreview.SPECIES.get(name);
+        if (!"tree".equalsIgnoreCase(args[1]) || args.length > 3 || species == null) {
+            player.sendMessage(Component.text("Use /timber bedrocktest tree [oak|birch|spruce|cherry].", NamedTextColor.RED));
+            return;
+        }
+        if (!settings.animated() || !plugin.getConfig().getBoolean("bedrock.enabled", true)) {
+            player.sendMessage(Component.text("Enable animation.enabled and bedrock.enabled for a tree preview.", NamedTextColor.YELLOW));
+            return;
+        }
+        UUID owner = player.getUniqueId();
+        if (!viewers.add(owner)) {
+            player.sendMessage(Component.text("Wait for your previous preview to finish.", NamedTextColor.YELLOW));
+            return;
+        }
+        try {
+            TreePreview tree = TreePreview.create(player.getLocation(), species.log().createBlockData(),
+                    species.leaves().createBlockData());
+            if (!tree.fits(animation.totalActiveBlocks(), settings.maxEntities())) {
+                viewers.remove(owner);
+                player.sendMessage(Component.text("The preview needs a loaded area and 25 free animation slots.", NamedTextColor.YELLOW));
+                return;
+            }
+            animation.play(tree.pieces(), tree.origin(), tree.direction(), player, settings.preview(),
+                    0, () -> viewers.remove(owner));
+            if (!viewers.contains(owner)) {
+                player.sendMessage(Component.text("No preview displays spawned. Check the server log.", NamedTextColor.RED));
+            } else if (!plugin.bedrockTrees().connected()) {
+                player.sendMessage(Component.text("Java preview only. The Bedrock bridge is disconnected.", NamedTextColor.YELLOW));
+            } else {
+                player.sendMessage(Component.text("Previewing " + name + " for nearby players. No blocks or items change.",
+                        NamedTextColor.GREEN));
+            }
+        } catch (RuntimeException exception) {
+            viewers.remove(owner);
+            plugin.getLogger().warning("Tree preview failed: " + exception);
+            player.sendMessage(Component.text("Could not start the preview. Check the server log.", NamedTextColor.RED));
+        }
     }
 
     boolean spawn(Player player) {

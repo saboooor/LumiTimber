@@ -88,11 +88,12 @@ final class BedrockTreeRenderer implements AutoCloseable {
         return state == null ? null : new Object[]{state.material(), state.axis(), state.transform().clone(), state.tint().clone()};
     }
 
+    boolean connected() { return updater != null; }
     boolean isJavaDisplay(UUID uuid) { return javaDisplays.contains(uuid); }
     boolean owns(UUID uuid) { return carriers.containsKey(uuid); }
     boolean isBedrockPlayer(UUID uuid) {
         Predicate<UUID> predicate = bedrockPlayer;
-        return updater != null && predicate != null && predicate.test(uuid);
+        return connected() && predicate != null && predicate.test(uuid);
     }
 
     void update(ArmorStand carrier, Vector3f offset, Quaternionf rotation) {
