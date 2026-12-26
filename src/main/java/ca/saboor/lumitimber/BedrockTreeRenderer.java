@@ -2,6 +2,7 @@ package ca.saboor.lumitimber;
 
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Orientable;
 import org.bukkit.entity.ArmorStand;
@@ -27,18 +28,48 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private volatile BiConsumer<UUID, float[]> updater;
     private volatile Predicate<UUID> bedrockPlayer;
     private volatile Set<String> supported = Set.of();
+    private UUID viewerWorld;
+    private long viewerTick = Long.MIN_VALUE;
+    private boolean hasViewer;
 
     BedrockTreeRenderer(LumiTimberPlugin plugin) { this.plugin = plugin; }
 
     void install(BiConsumer<UUID, float[]> updater, Predicate<UUID> bedrockPlayer, Set<String> supported) {
+        viewerTick = Long.MIN_VALUE;
         this.supported = Set.copyOf(supported);
         this.bedrockPlayer = bedrockPlayer;
         this.updater = updater;
         plugin.getLogger().info("Bedrock tree renderer connected: " + supported.size() + " materials (biome RGB bridge v3).");
     }
 
+    private boolean enabled() {
+        return updater != null && plugin.getConfig().getBoolean("bedrock.enabled", true);
+    }
+
+    boolean waitingForViewer(World world) {
+        return enabled() && !hasViewer(world);
+    }
+
+    private boolean hasViewer(World world) {
+        // The entire spawn loop runs on the Paper thread. Cache only a world ID
+        // and the decision, never a reference to a player or an unloaded world.
+        long tick = world.getGameTime();
+        if (tick != viewerTick || !java.util.Objects.equals(viewerWorld, world.getUID())) {
+            try {
+                hasViewer = world.getPlayers().stream().anyMatch(p -> isBedrockPlayer(p.getUniqueId()));
+            } catch (RuntimeException exception) {
+                updater = null;
+                plugin.getLogger().warning("Bedrock viewer lookup failed: " + exception);
+                return false;
+            }
+            viewerWorld = world.getUID();
+            viewerTick = tick;
+        }
+        return hasViewer;
+    }
+
     ArmorStand spawn(Location pivot, Location source, BlockData data, Vector3f offset, UUID display) {
-        if (updater == null || !plugin.getConfig().getBoolean("bedrock.enabled", true)) return null;
+        if (!enabled() || !hasViewer(pivot.getWorld())) return null;
         String material = data.getMaterial().name().toLowerCase(java.util.Locale.ROOT);
         if (!supported.contains(material)) return null;
         float[] tint = FoliageTint.at(data, source);
