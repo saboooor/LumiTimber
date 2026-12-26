@@ -4,6 +4,7 @@ import org.bukkit.Location;
 import org.bukkit.block.data.BlockData;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Properties;
 
 /** Vanilla foliage colors; colored leaf textures must keep a white multiplier. */
@@ -21,6 +22,11 @@ final class FoliageTint {
 
     private FoliageTint() {}
 
+    static List<String> biomes() {
+        return BIOMES.stringPropertyNames().stream()
+                .map(key -> key.substring("minecraft:".length())).sorted().toList();
+    }
+
     static float[] at(BlockData data, Location source) {
         String material = data.getMaterial().name();
         String biome = switch (material) {
@@ -28,7 +34,10 @@ final class FoliageTint {
                     source.getBlock().getBiome().getKey().toString();
             default -> "minecraft:plains";
         };
-        int rgb = color(material, biome);
+        return channels(color(material, biome));
+    }
+
+    static float[] channels(int rgb) {
         return new float[]{((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f};
     }
 

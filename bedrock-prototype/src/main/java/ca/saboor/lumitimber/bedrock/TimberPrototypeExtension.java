@@ -138,7 +138,7 @@ public final class TimberPrototypeExtension implements Extension {
                         (Object[]) plugin.getClass().getMethod("bedrockTintProbeSnapshot", UUID.class).invoke(plugin, event.uuid());
                 if (state != null) {
                     String material = (String) state[0];
-                    java.lang.reflect.Method acknowledge = tintProbes.contains(material) ?
+                    java.lang.reflect.Method acknowledge = treeState == null ?
                             plugin.getClass().getMethod("acknowledgeBedrockTintProbe", UUID.class) : null;
                     event.definition(treeTypes.get(material));
                     event.preSpawnConsumer(entity -> {

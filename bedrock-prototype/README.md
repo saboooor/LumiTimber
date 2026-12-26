@@ -63,6 +63,16 @@ Geyser mapped its carrier after one second, and removes it after ten seconds.
 This diagnostic keeps its original fixed animation and temporarily visible Java
 carrier; normal whole-tree carriers are hidden from Java players.
 
+## Compare biome colors side by side
+
+Run `/timber bedrocktinttest compare` on Bedrock to view swamp, jungle and
+desert oak leaves together under the same light. These use the same oak model
+as falling trees. Chat shows the expected source RGB for each numbered sample.
+Try `/timber bedrocktinttest compare swamp forest snowy_plains` or choose one
+to three biomes with tab completion. The command uses the same diagnostic
+permission and cleanup timer as the six controls below. The updated Geyser
+extension is needed to count these production models in the mapping report.
+
 ## Diagnose foliage tint
 
 From Bedrock, run `/timber bedrocktinttest` with the existing
