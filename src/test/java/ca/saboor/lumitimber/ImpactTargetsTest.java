@@ -2,12 +2,22 @@ package ca.saboor.lumitimber;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitScheduler;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 
 import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -51,5 +61,58 @@ class ImpactTargetsTest {
         targets.check(new Location(world, 0, 64, 0));
         assertTrue(targets.complete());
         assertEquals(List.of(victim), targets.hits());
+    }
+
+    @Test
+    void damageListenerCanTeleportTheVictimAndProtectTheNextPlayer() {
+        LumiTimberPlugin plugin = mock(LumiTimberPlugin.class);
+        Server server = mock(Server.class);
+        BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        when(plugin.namespace()).thenReturn("lumitimber");
+        when(plugin.getServer()).thenReturn(server);
+        when(server.getScheduler()).thenReturn(scheduler);
+        when(plugin.bedrockTrees()).thenReturn(mock(BedrockTreeRenderer.class));
+        ArgumentCaptor<Runnable> tick = ArgumentCaptor.forClass(Runnable.class);
+        when(scheduler.runTaskTimer(eq(plugin), tick.capture(), eq(1L), eq(1L))).thenReturn(mock(BukkitTask.class));
+
+        World world = mock(World.class);
+        Location stump = new Location(world, 0, 64, 0);
+        BlockDisplay display = mock(BlockDisplay.class);
+        when(display.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(display.isValid()).thenReturn(true);
+        when(world.spawn(any(Location.class), eq(BlockDisplay.class),
+                ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenReturn(display);
+        Settings settings = mock(Settings.class);
+        when(settings.animated()).thenReturn(true);
+        when(settings.animationBounce()).thenReturn(true);
+        when(settings.animationDurationTicks()).thenReturn(10);
+        when(settings.maxEntities()).thenReturn(1);
+        when(settings.damagePlayers()).thenReturn(true);
+        when(settings.damageAmount()).thenReturn(4.0);
+        Player first = player(GameMode.SURVIVAL, 0);
+        Player second = player(GameMode.ADVENTURE, 0);
+        when(world.getPlayers()).thenReturn(List.of(first, second));
+        for (Player victim : List.of(first, second)) {
+            when(victim.isValid()).thenReturn(true);
+            when(victim.getWorld()).thenReturn(world);
+            when(victim.getVelocity()).thenAnswer(call -> fail("Ineligible player received knockback"));
+        }
+        World elsewhere = mock(World.class);
+        doAnswer(call -> {
+            when(first.getWorld()).thenReturn(elsewhere);
+            when(second.getGameMode()).thenReturn(GameMode.CREATIVE);
+            return null;
+        }).when(first).damage(4.0);
+
+        var piece = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(), true);
+        try (var animation = new TimberAnimation(plugin)) {
+            animation.play(List.of(piece), stump, new Vector(1, 0, 0), null, settings, 0, null);
+            for (int i = 0; i < 20; i++) tick.getValue().run();
+        }
+
+        verify(first).damage(4.0);
+        verify(first, never()).setVelocity(any());
+        verify(second, never()).damage(anyDouble());
+        verify(second, never()).setVelocity(any());
     }
 }

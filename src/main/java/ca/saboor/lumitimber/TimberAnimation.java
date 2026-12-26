@@ -329,8 +329,10 @@ final class TimberAnimation implements AutoCloseable {
 
             Vector knockback = fallDir.clone().normalize().multiply(0.8).setY(0.35);
             for (Player victim : targets.hits()) {
-                if (!victim.isValid() || victim.getWorld() != world) continue;
+                if (!ImpactTargets.canHit(victim, world)) continue;
                 victim.damage(settings.damageAmount());
+                // Damage listeners can teleport players or change their game mode.
+                if (!ImpactTargets.canHit(victim, world)) continue;
                 victim.setVelocity(victim.getVelocity().add(knockback));
                 victim.sendActionBar(net.kyori.adventure.text.Component.text(
                         "Crushed by a falling tree!",

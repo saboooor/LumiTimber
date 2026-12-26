@@ -19,11 +19,19 @@ final class ImpactTargets {
 
     ImpactTargets(World world) {
         for (Player player : world.getPlayers()) {
-            GameMode mode = player.getGameMode();
-            if (mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE) {
+            if (eligibleMode(player)) {
                 remaining.add(new Target(player, player.getBoundingBox()));
             }
         }
+    }
+
+    private static boolean eligibleMode(Player player) {
+        GameMode mode = player.getGameMode();
+        return mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE;
+    }
+
+    static boolean canHit(Player player, World world) {
+        return player.isValid() && player.getWorld() == world && eligibleMode(player);
     }
 
     boolean complete() {
