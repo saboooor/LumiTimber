@@ -145,8 +145,18 @@ public final class TimberPrototypeExtension implements Extension {
                         entity.override(GeyserEntityDataTypes.SCALE, 1f);
                         entity.override(GeyserEntityDataTypes.VERTICAL_OFFSET, 0f);
                         entity.override(GeyserEntityDataTypes.HITBOXES, List.of());
-                        if (material.equals("tint_probe_v29_dye")) entity.override(GeyserEntityDataTypes.COLOR, (byte) 13);
-                        apply(entity, treeProperties.get(material), (float[]) state[2], (Float) state[1], (float[]) state[3]);
+                        float[] tint = (float[]) state[3];
+                        if (material.equals("tint_probe_v29_dye")) {
+                            entity.override(GeyserEntityDataTypes.COLOR, (byte) 13);
+                        } else if (!tintProbes.contains(material) || material.equals("tint_probe_v29_biome")) {
+                            int rgb = FoliageColor.pack(tint);
+                            if (rgb != FoliageColor.UNTINTED) {
+                                // Actor color multiplies the leaf texture even if the client ignores the overlay.
+                                entity.override(GeyserEntityDataTypes.COLOR, (byte) 13);
+                                entity.override(GeyserEntityDataTypes.VARIANT, rgb);
+                            }
+                        }
+                        apply(entity, treeProperties.get(material), (float[]) state[2], (Float) state[1], tint);
                         if (acknowledge != null) {
                             try {
                                 acknowledge.invoke(plugin, event.uuid());

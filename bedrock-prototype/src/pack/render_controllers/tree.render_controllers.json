@@ -23,10 +23,10 @@
         "Texture.bark"
       ],
       "overlay_color": {
-        "r": "variable.tint_r",
-        "g": "variable.tint_g",
-        "b": "variable.tint_b",
-        "a": 0.6
+        "r": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_r - 0.6, 0.0, 1.0) : variable.tint_r",
+        "g": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_g - 0.79, 0.0, 1.0) : variable.tint_g",
+        "b": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_b - 0.14, 0.0, 1.0) : variable.tint_b",
+        "a": "variable.tint_rgb > 0 ? 0.25 : 0.6"
       }
     },
     "controller.render.lumitimber.tree_ends": {
@@ -51,10 +51,10 @@
         "Texture.ends"
       ],
       "overlay_color": {
-        "r": "variable.tint_r",
-        "g": "variable.tint_g",
-        "b": "variable.tint_b",
-        "a": 0.6
+        "r": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_r - 0.6, 0.0, 1.0) : variable.tint_r",
+        "g": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_g - 0.79, 0.0, 1.0) : variable.tint_g",
+        "b": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_b - 0.14, 0.0, 1.0) : variable.tint_b",
+        "a": "variable.tint_rgb > 0 ? 0.25 : 0.6"
       }
     },
     "controller.render.lumitimber.probe_fixed_bark": {
@@ -102,10 +102,10 @@
         "Texture.bark"
       ],
       "overlay_color": {
-        "r": "variable.tint_r",
-        "g": "variable.tint_g",
-        "b": "variable.tint_b",
-        "a": 0.6
+        "r": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_r - 0.6, 0.0, 1.0) : variable.tint_r",
+        "g": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_g - 0.79, 0.0, 1.0) : variable.tint_g",
+        "b": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_b - 0.14, 0.0, 1.0) : variable.tint_b",
+        "a": "variable.tint_rgb > 0 ? 0.25 : 0.6"
       }
     },
     "controller.render.lumitimber.probe_biome_ends": {
@@ -119,10 +119,10 @@
         "Texture.ends"
       ],
       "overlay_color": {
-        "r": "variable.tint_r",
-        "g": "variable.tint_g",
-        "b": "variable.tint_b",
-        "a": 0.6
+        "r": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_r - 0.6, 0.0, 1.0) : variable.tint_r",
+        "g": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_g - 0.79, 0.0, 1.0) : variable.tint_g",
+        "b": "variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_b - 0.14, 0.0, 1.0) : variable.tint_b",
+        "a": "variable.tint_rgb > 0 ? 0.25 : 0.6"
       }
     },
     "controller.render.lumitimber.probe_overlay_bark": {

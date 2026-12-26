@@ -22,8 +22,9 @@ Replace all three artifacts together:
 Use Geyser-Spigot with API 2.11.0 or later and a Paper version compatible with
 this plugin. Restart, reconnect Bedrock clients, and accept the updated pack.
 These artifacts retain their prototype filenames to replace previous installs.
-The extension and pack version is now **0.2.10**. Remove duplicate older jars.
-The 0.2.10 tint-rendering change is pack-only and works with the 0.2.9 jars.
+Install the **0.2.11 extension and resource pack together**. Remove duplicate
+older jars. The Paper bridge stays on v3. Updating just the pack leaves the
+older overlay active because older extensions do not send the dye or packed RGB.
 Standalone/proxy Geyser is unsupported because the bridge connects to Paper in
 its own JVM. Geyser's entity API is experimental.
 
@@ -73,13 +74,14 @@ shutdown removes them too. It does not change world blocks or normal trees.
 
 The command reports the source biome, expected RGB, and how many probes Geyser
 initialized. The server log records each probe and the RGB values queued for it.
-New `tint_probe_v29_*` entity identifiers require the 0.2.9 pack, so an older
-cached pack cannot quietly supply an old diagnostic model.
+The `tint_probe_v29_*` names and the diagnostic version in chat identify the
+original six probes. Check the installed extension and accepted pack versions
+separately.
 
 | Position | Probe | Expected behavior |
 | --- | --- | --- |
 | Top left, 1 | Literal color on oak leaves | Magenta, independent of Geyser RGB |
-| Top middle, 2 | Cached-property overlay on oak leaves | Biome overlay using RGB read in `pre_animation`; full height when RGB arrives, quarter height at default/missing RGB |
+| Top middle, 2 | Production tint on oak leaves | Green dye plus source RGB correction. Height independently tests the red channel property and shrinks to a quarter at its default |
 | Top right, 3 | Literal overlay on oak leaves | Cyan overlay, independent of Geyser RGB |
 | Bottom left, 4 | Literal color on white concrete | Magenta; isolates leaf-texture behavior |
 | Bottom middle, 5 | Direct-property overlay on oak leaves | Control for RGB queries evaluated directly in a render controller |
@@ -92,9 +94,9 @@ render-controller color binding, leaf texture masks, and actor dye behavior.
 The live 0.2.9 test used swamp RGB `#6A7039`: probe 2 was full height, the
 literal cyan overlay rendered, and actor dye was green, while the requested
 render-controller colors and direct-property overlay did not reproduce the
-swamp color. The 0.2.10 revision routes probe 2 and normal foliage through the
-working overlay mechanism with cached RGB. Its final appearance still needs
-live confirmation.
+swamp color. Probe 2 now uses the same material and tint expressions as falling
+oak leaves. Compare its color with probe 6 in daylight. A match in multiple
+biomes suggests the green dye works but the correction is missing.
 
 ## Models and bridge
 
@@ -117,17 +119,18 @@ Movement and server animation update every tick (20 Hz instead of 10 Hz).
 Only block orientation is smoothed in the resource pack; it cannot affect
 carrier position. Native-client motion smoothness still requires live testing.
 
-All models use Bedrock's built-in `entity_alphatest` material. Tinted foliage
-uses the foliage render controllers' `overlay_color` field with blend strength
-0.6. Molang refreshes RGB variables in `pre_animation`; the render controllers
-read those cached variables rather than querying properties during rendering.
-Missing or still-white spawn properties use a species fallback until biome RGB
-arrives. Untinted textures have no overlay. There are no custom materials, UV
-changes, or texture variants.
+Models with naturally colored textures use `entity_alphatest`. The eight
+grayscale foliage models use `entity_alphatest_change_color`. Geyser sets
+actor color 13 (green) to tint the original texture while preserving detail.
+It also carries the original 24-bit RGB in the numeric variant field. This
+fits in a Molang float, and no variant textures are needed.
 
-Overlay blending preserves the original texture and alpha cutouts, but it is
-an approximation: texture contrast and lighting can differ from a block's native
-multiplicative foliage tint. The chosen RGB still follows the source biome.
+In `pre_animation` the pack decodes `query.variant` and uses a 25% overlay
+to adjust the green base toward the source RGB. A zero variant selects the
+legacy property overlay with a species fallback for missing or white values.
+The correction approximates a multiply near the average leaf brightness.
+Bedrock lighting, dye palettes, and graphics modes can change the result.
+Standalone shader comparisons do not verify live client metadata delivery.
 
 Paper samples each block's original biome before creating its carrier. RGB is
 included in the spawn snapshot and sent as three Geyser entity properties before
@@ -186,5 +189,7 @@ References:
 - [Geyser entity API](https://geysermc.org/wiki/geyser/custom-entities/)
 - [Geyser extensions](https://geysermc.org/wiki/geyser/extensions/)
 - [Resource packs](https://geysermc.org/wiki/geyser/packs/)
+- [Actor color indices](https://learn.microsoft.com/en-us/minecraft/creator/scriptapi/minecraft/server/palettecolor)
+- [Molang queries](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions)
 - [Render-controller color](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/visualreference/render_controller.v1.8.0)
 - [Bedrock material definitions](https://learn.microsoft.com/en-us/minecraft/creator/documents/material-files)
