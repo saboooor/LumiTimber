@@ -11,7 +11,14 @@ Build with Java 25 and Gradle from the repository root:
 gradle test assemble
 ```
 
-Replace all three artifacts together:
+For a matched install, stop the server and extract
+`target/LumiTimber-Bedrock-<version>.zip` at the server root (the directory
+containing `plugins/`). The ZIP contains just the three files below and leaves
+configuration files alone. Remove older copies with different filenames before
+restarting. To build only this bundle and its inputs, run
+`gradle :bedrock-prototype:bedrockBundle`.
+
+For manual installation, replace all three artifacts together:
 
 | Artifact in `target/` | Server destination |
 | --- | --- |
