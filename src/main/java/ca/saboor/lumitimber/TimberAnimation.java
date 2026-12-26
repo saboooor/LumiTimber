@@ -176,7 +176,7 @@ final class TimberAnimation implements AutoCloseable {
 
         private void triggerImpact(Quaternionf impactQ, float currentAngle) {
             applyTransform(impactQ, 1);
-            applyImpactEffects(impactQ);
+            applyImpactEffects();
             applyImpactDamage(impactQ);
             applyDominoImpact(impactQ);
 
@@ -287,7 +287,7 @@ final class TimberAnimation implements AutoCloseable {
             }
         }
 
-        private void applyImpactEffects(Quaternionf finalQ) {
+        private void applyImpactEffects() {
             if (settings.sounds()) {
                 // Loud and deep multi-layered wood crash
                 // 1. Deep heavy body thud / bass impact
@@ -480,12 +480,7 @@ final class TimberAnimation implements AutoCloseable {
         World world = fall.world;
         Location pivot = fall.pivot;
 
-        // If not already played during triggerImpact, play ground impact sounds & particles
-        if (!fall.impactTriggered) {
-            fall.applyImpactEffects(finalQ);
-            fall.applyImpactDamage(finalQ);
-        }
-
+        // Only triggerImpact handles collisions. Unload and shutdown can also finish a fall.
         // Drop loot and spawn impact particles at each block's exact landing coordinate
         for (DisplayPiece dp : fall.pieces) {
             Location dropLoc;
