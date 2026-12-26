@@ -43,6 +43,18 @@ class GroundedHingeTest {
     }
 
     @Test
+    void aWideTrunkCanUseDifferentChunksForItsHingeAndStumpDrops() {
+        Location stump = new Location(null, -0.5, 64, 15.5);
+        var base = List.of(block(-1, 64, 15, true), block(0, 64, 15, true),
+                block(-1, 64, 16, true), block(0, 64, 16, true));
+        Location hinge = stump.clone().add(TimberAnimation.hingeOffset(stump, new Vector(1, 0, 1).normalize(), base));
+
+        assertTrue(TimberAnimation.usesChunk(hinge, stump, 0, 1));
+        assertTrue(TimberAnimation.usesChunk(hinge, stump, -1, 0));
+        assertFalse(TimberAnimation.usesChunk(hinge, stump, 0, 0));
+    }
+
+    @Test
     void leavesAndHigherOrDistantBranchesCannotPushThePivotIntoAnotherChunk() {
         Location stump = new Location(null, -0.5, 64, 15.5);
         List<TimberAnimation.Piece> pieces = List.of(block(-1, 64, 15, true), block(0, 64, 15, false),

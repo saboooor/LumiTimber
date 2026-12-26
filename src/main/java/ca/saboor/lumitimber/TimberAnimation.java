@@ -592,11 +592,16 @@ final class TimberAnimation implements AutoCloseable {
         return entity.getPersistentDataContainer().has(tag, PersistentDataType.BYTE);
     }
 
+    static boolean usesChunk(Location pivot, Location stump, int x, int z) {
+        // A wide trunk can hinge across a chunk border from its fallback drop site.
+        return ((pivot.getBlockX() >> 4) == x && (pivot.getBlockZ() >> 4) == z)
+                || ((stump.getBlockX() >> 4) == x && (stump.getBlockZ() >> 4) == z);
+    }
+
     void unload(Chunk chunk) {
         for (ActiveTreeFall fall : List.copyOf(active.values())) {
-            int cx = fall.pivot.getBlockX() >> 4;
-            int cz = fall.pivot.getBlockZ() >> 4;
-            if (fall.world.equals(chunk.getWorld()) && cx == chunk.getX() && cz == chunk.getZ()) {
+            if (fall.world.equals(chunk.getWorld())
+                    && usesChunk(fall.pivot, fall.stumpCenter, chunk.getX(), chunk.getZ())) {
                 Quaternionf q = new Quaternionf().setAngleAxis(fall.maxAngleRad, fall.rotationAxis.x, fall.rotationAxis.y, fall.rotationAxis.z);
                 finishFall(fall, q);
             }
