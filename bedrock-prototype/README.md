@@ -37,6 +37,20 @@ Bedrock tree renderer connected: 60 materials (biome RGB bridge v3).
 to false and reload LumiTimber to disable carriers for subsequent falls. Java
 rendering continues to work without the extension.
 
+## Check the installation
+
+Run `/timber bedrockstatus` from the console or with the
+`lumitimber.bedrocktest` permission. It reports whether Bedrock rendering is
+enabled, the bridge connection, registered materials, active carriers, and
+the extension and pack versions. Players also see whether Geyser recognizes
+their session. The command does not spawn entities.
+
+A missing or mismatched pack means Geyser did not register exactly one
+LumiTimber pack matching the extension version. Check the pack directory,
+remove older copies, and restart. If version reporting is unavailable, the
+extension may predate this command. A match confirms server registration
+only. Reconnect and accept the pack to test it on the client.
+
 ## Try a tree
 
 Chop a natural oak tree with an axe. Java viewers should see block displays and

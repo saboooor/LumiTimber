@@ -1,21 +1,26 @@
 package ca.saboor.lumitimber;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Orientable;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Optional bridge using JDK types across the Paper and Geyser class loaders. */
 final class BedrockTreeRenderer implements AutoCloseable {
@@ -28,12 +33,17 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private volatile Predicate<UUID> bedrockPlayer;
     private volatile Set<String> supported = Set.of();
 
+    private String extensionVersion;
+    private Supplier<List<String>> packVersions;
+
     BedrockTreeRenderer(LumiTimberPlugin plugin) { this.plugin = plugin; }
 
     void install(BiConsumer<UUID, float[]> updater, Predicate<UUID> bedrockPlayer, Set<String> supported) {
         this.supported = Set.copyOf(supported);
         this.bedrockPlayer = bedrockPlayer;
         this.updater = updater;
+        extensionVersion = null;
+        packVersions = null;
         plugin.getLogger().info("Bedrock tree renderer connected: " + supported.size() + " materials (biome RGB bridge v3).");
     }
 
@@ -80,6 +90,50 @@ final class BedrockTreeRenderer implements AutoCloseable {
         Predicate<UUID> predicate = bedrockPlayer;
         if (predicate != null && player.getWorld().equals(carrier.getWorld()) && predicate.test(player.getUniqueId())) {
             player.showEntity(plugin, carrier);
+        }
+    }
+
+    void installPackStatus(String extensionVersion, Supplier<List<String>> packVersions) {
+        this.extensionVersion = extensionVersion;
+        this.packVersions = packVersions;
+    }
+
+    void sendStatus(CommandSender sender) {
+        boolean configured = plugin.getConfig().getBoolean("bedrock.enabled", true);
+        boolean connected = updater != null;
+        String heading = "LumiTimber " + plugin.getPluginMeta().getVersion() + " | Bedrock "
+                + (configured ? "enabled" : "disabled") + " | bridge v" + plugin.bedrockTreeBridgeVersion()
+                + (connected ? " connected" : " disconnected");
+        sender.sendMessage(Component.text(heading, connected && configured ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        if (!connected) {
+            sender.sendMessage(Component.text("Check the LumiTimber extension in Geyser-Spigot and restart the server.",
+                    NamedTextColor.YELLOW));
+            return;
+        }
+
+        sender.sendMessage(Component.text(supported.size() + " materials | " + states.size() + " active carriers"));
+        if (sender instanceof Player player) {
+            boolean bedrock = isBedrockPlayer(player.getUniqueId());
+            sender.sendMessage(Component.text(bedrock ? "Geyser recognizes this Bedrock session."
+                    : "Geyser has no Bedrock session for this player."));
+        }
+        if (packVersions == null) {
+            sender.sendMessage(Component.text("Extension and pack versions unavailable. Update the Geyser extension for details.",
+                    NamedTextColor.YELLOW));
+            return;
+        }
+        List<String> packs = packVersions.get();
+        String prefix = "Extension " + extensionVersion + " | ";
+        if (packs == null) {
+            sender.sendMessage(Component.text(prefix + "waiting for Geyser's pack list.", NamedTextColor.YELLOW));
+        } else if (packs.isEmpty()) {
+            sender.sendMessage(Component.text(prefix + "pack missing. Check plugins/Geyser-Spigot/packs/.", NamedTextColor.RED));
+        } else if (!packs.equals(List.of(extensionVersion))) {
+            sender.sendMessage(Component.text(prefix + "registered packs " + String.join(", ", packs)
+                    + ". Install one matching pack and restart.", NamedTextColor.RED));
+        } else {
+            sender.sendMessage(Component.text(prefix + "registered pack " + extensionVersion
+                    + ". Client acceptance is unverified.", NamedTextColor.GREEN));
         }
     }
 
@@ -156,6 +210,8 @@ final class BedrockTreeRenderer implements AutoCloseable {
     @Override public void close() {
         updater = null;
         bedrockPlayer = null;
+        packVersions = null;
+        extensionVersion = null;
         carriers.values().forEach(ArmorStand::remove);
         carriers.clear();
         states.clear();

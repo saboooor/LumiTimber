@@ -2,11 +2,13 @@ package ca.saboor.lumitimber.bedrock;
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
+import org.geysermc.event.PostOrder;
 import org.geysermc.event.subscribe.Subscribe;
 import org.geysermc.geyser.api.entity.custom.CustomEntityDefinition;
 import org.geysermc.geyser.api.entity.data.GeyserEntityDataTypes;
 import org.geysermc.geyser.api.event.java.ServerSpawnEntityEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntitiesEvent;
+import org.geysermc.geyser.api.event.lifecycle.GeyserDefineResourcePacksEvent;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.api.GeyserApi;
@@ -22,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
@@ -29,6 +32,8 @@ import java.util.UUID;
 
 /** Geyser-Spigot only: registry lookup never accesses Bukkit world/entity state. */
 public final class TimberPrototypeExtension implements Extension {
+    private static final UUID PACK_ID = UUID.fromString("12519d74-90aa-470a-a1ce-07c225fcb3bd");
+    private volatile List<String> packVersions;
     private CustomEntityDefinition log;
     private boolean warned;
     private final Map<String, CustomEntityDefinition> treeTypes = new HashMap<>();
@@ -77,6 +82,25 @@ public final class TimberPrototypeExtension implements Extension {
         }
     }
 
+    @Subscribe(postOrder = PostOrder.LAST)
+    public void packs(GeyserDefineResourcePacksEvent event) {
+        packVersions = event.resourcePacks().stream()
+                .filter(pack -> PACK_ID.equals(pack.uuid()))
+                .map(pack -> pack.manifest().header().version().toString())
+                .toList();
+    }
+
+    void installPackStatus(Plugin timber) {
+        try {
+            timber.getClass().getMethod("installBedrockPackStatus", String.class, Supplier.class)
+                    .invoke(timber, description().version(), (Supplier<List<String>>) () -> packVersions);
+        } catch (NoSuchMethodException ignored) {
+            // Older bridge v3 plugins can still render trees.
+        } catch (ReflectiveOperationException exception) {
+            logger().error("Unable to report Bedrock pack versions: " + exception);
+        }
+    }
+
     @Subscribe
     public void ready(GeyserPostInitializeEvent event) {
         Plugin geyser = Bukkit.getPluginManager().getPlugin("Geyser-Spigot");
@@ -104,6 +128,7 @@ public final class TimberPrototypeExtension implements Extension {
                 timber.getClass().getMethod("installBedrockTreeBridge", BiConsumer.class, Predicate.class, Set.class)
                         .invoke(timber, updater, players, treeTypes.keySet().stream().filter(material -> !tintProbes.contains(material))
                                 .collect(java.util.stream.Collectors.toUnmodifiableSet()));
+                installPackStatus(timber);
             } catch (ReflectiveOperationException | IllegalStateException exception) {
                 logger().error("Cannot connect biome RGB bridge. Replace BOTH LumiTimber and its Geyser extension with the matching build, then restart: " + exception);
             }
