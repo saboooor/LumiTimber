@@ -312,9 +312,8 @@ final class TimberAnimation implements AutoCloseable {
         private void applyImpactDamage(Quaternionf finalQ) {
             if (!settings.damagePlayers()) return;
 
-            Set<UUID> damagedEntities = new HashSet<>();
-            Vector knockback = fallDir.clone().normalize().multiply(0.8).setY(0.35);
-
+            ImpactTargets targets = new ImpactTargets(world);
+            if (targets.complete()) return;
             for (DisplayPiece dp : pieces) {
                 Vector3f centerOffset = new Vector3f(dp.initialOffset).add(0.5f, 0.5f, 0.5f);
                 Vector3f rotatedCenter = finalQ.transform(centerOffset, new Vector3f());
@@ -324,21 +323,20 @@ final class TimberAnimation implements AutoCloseable {
                         pivot.getY() + rotatedCenter.y,
                         pivot.getZ() + rotatedCenter.z
                 );
+                targets.check(loc);
+                if (targets.complete()) break;
+            }
 
-                for (Entity entity : world.getNearbyEntities(loc, 1.6, 1.6, 1.6)) {
-                    if (entity instanceof Player victim && !damagedEntities.contains(victim.getUniqueId())) {
-                        if (victim.getGameMode() == GameMode.SURVIVAL || victim.getGameMode() == GameMode.ADVENTURE) {
-                            damagedEntities.add(victim.getUniqueId());
-                            victim.damage(settings.damageAmount());
-                            victim.setVelocity(victim.getVelocity().add(knockback));
-                            victim.sendActionBar(net.kyori.adventure.text.Component.text(
-                                    "Crushed by a falling tree!",
-                                    net.kyori.adventure.text.format.NamedTextColor.RED
-                            ));
-                            world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, SoundCategory.PLAYERS, 1.0f, 0.9f);
-                        }
-                    }
-                }
+            Vector knockback = fallDir.clone().normalize().multiply(0.8).setY(0.35);
+            for (Player victim : targets.hits()) {
+                if (!victim.isValid() || victim.getWorld() != world) continue;
+                victim.damage(settings.damageAmount());
+                victim.setVelocity(victim.getVelocity().add(knockback));
+                victim.sendActionBar(net.kyori.adventure.text.Component.text(
+                        "Crushed by a falling tree!",
+                        net.kyori.adventure.text.format.NamedTextColor.RED
+                ));
+                world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, SoundCategory.PLAYERS, 1.0f, 0.9f);
             }
         }
     }
