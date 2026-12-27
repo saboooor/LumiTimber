@@ -65,6 +65,29 @@ class ConfigurationReloadTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"4294967296", "0.5", ".NaN", "twenty"})
+    void invalidNumbersCannotTurnOffCooldownByCoercion(String value) throws IOException {
+        FileConfiguration initial = plugin.getConfig();
+        Files.writeString(config, "cooldown-ticks: " + value + "\n");
+        var error = assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+        assertTrue(error.getMessage().contains("cooldown-ticks"));
+        assertSame(initial, plugin.getConfig());
+    }
+
+    @Test
+    void numericSettingsUseDefaultsAndIdentifyInvalidNestedValues() throws IOException {
+        assertEquals(15, Settings.load(plugin.getConfig()).cooldownTicks());
+        Files.writeString(config, "danger:\n  damage-amount: .inf\n");
+        var error = assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+        assertTrue(error.getMessage().contains("danger.damage-amount"));
+        Files.writeString(config, "animation:\n  fall-duration-ticks: 52.0\ndanger:\n  damage-amount: 3.5\n");
+        plugin.reloadConfig();
+        var settings = Settings.load(plugin.getConfig());
+        assertEquals(52, settings.animationDurationTicks());
+        assertEquals(3.5, settings.damageAmount());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"STICK", "MISSING_SAPLING"})
     void invalidSaplingKeepsTheActiveConfiguration(String sapling) throws IOException {
         FileConfiguration initial = plugin.getConfig();

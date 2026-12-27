@@ -2,6 +2,7 @@ package ca.saboor.lumitimber;
 
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.MemorySection;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.util.*;
@@ -83,14 +84,14 @@ public record Settings(
                     logs,
                     leaves,
                     sapling,
-                    bounded(t.getDouble("branch-radius", 6.0), 0.0, 64.0),
-                    (int) bounded(t.getInt("leaf-radius", 6), 1, 16),
+                    number(t, "branch-radius", 6.0, 0.0, 64.0),
+                    integer(t, "leaf-radius", 6, 1, 16),
                     t.getBoolean("diagonal-leaves", false)
             ));
         }
 
-        int maxLogs = (int) bounded(c.getInt("detection.max-logs", 150), 1, 1000);
-        int minLeaves = (int) bounded(c.getInt("detection.minimum-leaves", 5), 1, maxLogs * 8);
+        int maxLogs = integer(c, "detection.max-logs", 150, 1, 1000);
+        int minLeaves = integer(c, "detection.minimum-leaves", 5, 1, maxLogs * 8);
         boolean upwardsOnly = c.getBoolean("detection.upwards-only", true);
         boolean destroyLeaves = c.getBoolean("detection.destroy-leaves", true);
         boolean requireCutBase = c.getBoolean("detection.require-cut-base", false);
@@ -122,7 +123,7 @@ public record Settings(
                 c.getBoolean("tool.protect", true),
                 c.getBoolean("replant.enabled", true),
                 c.getBoolean("replant.always", false),
-                (int) bounded(c.getInt("replant.protect-seconds", 3), 0, 60),
+                integer(c, "replant.protect-seconds", 3, 0, 60),
                 c.getBoolean("drops.leaves", true),
                 c.getBoolean("drops.realistic", true),
                 c.getBoolean("drops.add-to-inventory", false),
@@ -130,22 +131,34 @@ public record Settings(
                 c.getBoolean("effects.particles", true),
                 c.getBoolean("animation.enabled", true),
                 c.getBoolean("animation.bounce", true),
-                (int) bounded(c.getInt("animation.fall-duration-ticks", 52), 10, 300),
-                (int) bounded(c.getInt("animation.max-active-blocks", 2000), 1, 10000),
-                (int) bounded(c.getInt("cooldown-ticks", 20), 0, 72000),
-                bounded(c.getDouble("danger.fall-towards-player-chance", 0.25), 0.0, 1.0),
+                integer(c, "animation.fall-duration-ticks", 52, 10, 300),
+                integer(c, "animation.max-active-blocks", 2000, 1, 10000),
+                integer(c, "cooldown-ticks", 20, 0, 72000),
+                number(c, "danger.fall-towards-player-chance", 0.25, 0.0, 1.0),
                 c.getBoolean("danger.damage-players", true),
-                bounded(c.getDouble("danger.damage-amount", 14.0), 0.0, 100.0),
+                number(c, "danger.damage-amount", 14.0, 0.0, 100.0),
                 c.getBoolean("danger.domino", true),
-                (int) bounded(c.getInt("danger.max-domino-chain", 2), 1, 64)
+                integer(c, "danger.max-domino-chain", 2, 1, 64)
         );
     }
 
-    private static double bounded(double v, double min, double max) {
-        if (!Double.isFinite(v) || v < min || v > max) {
-            throw new IllegalArgumentException("Configuration value outside allowed bounds [" + min + ".." + max + "]: " + v);
+    private static int integer(ConfigurationSection section, String path, int fallback, int min, int max) {
+        double value = number(section, path, fallback, min, max);
+        if (value != Math.rint(value)) {
+            throw new IllegalArgumentException(MemorySection.createPath(section, path) + " must be a whole number.");
         }
-        return v;
+        return (int) value;
+    }
+
+    private static double number(ConfigurationSection section, String path, double fallback, double min, double max) {
+        // Check the YAML number before getInt can truncate a fraction or wrap a large long.
+        Object raw = section.get(path);
+        double value = raw == null ? fallback : raw instanceof Number n ? n.doubleValue() : Double.NaN;
+        if (!Double.isFinite(value) || value < min || value > max) {
+            throw new IllegalArgumentException(MemorySection.createPath(section, path)
+                    + " must be a number between " + min + " and " + max + ".");
+        }
+        return value;
     }
 
     private static Set<String> materials(List<String> names, boolean strict) {
