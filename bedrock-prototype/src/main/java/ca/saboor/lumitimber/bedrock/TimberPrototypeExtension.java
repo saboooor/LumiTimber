@@ -20,7 +20,9 @@ import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntityPropertiesEvent
 import org.geysermc.geyser.api.event.lifecycle.GeyserPostInitializeEvent;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +41,8 @@ public final class TimberPrototypeExtension implements Extension {
     private CustomEntityDefinition log;
     private boolean warned;
     private long nextFrameWarning;
+    private int connectionTick;
+    private List<WeakReference<GeyserConnection>> frameConnections;
     private final Map<String, CustomEntityDefinition> treeTypes = new HashMap<>();
     private final Map<String, GeyserFloatEntityProperty[]> treeProperties = new HashMap<>();
     private final Set<String> tintProbes = new java.util.HashSet<>();
@@ -112,7 +116,7 @@ public final class TimberPrototypeExtension implements Extension {
             Plugin timber = Bukkit.getPluginManager().getPlugin("LumiTimber");
             if (timber == null || !timber.isEnabled()) return;
             BiConsumer<UUID, float[]> updater = (uuid, values) ->
-                    sendFrame(GeyserApi.api().onlineConnections(), uuid, values);
+                    sendFrame(GeyserApi.api(), Bukkit.getCurrentTick(), uuid, values);
             Predicate<UUID> players = uuid -> GeyserApi.api().connectionByUuid(uuid) != null;
             try {
                 if ((int) timber.getClass().getMethod("bedrockTreeBridgeVersion").invoke(timber) != 3) {
@@ -128,9 +132,19 @@ public final class TimberPrototypeExtension implements Extension {
         });
     }
 
-    void sendFrame(List<? extends GeyserConnection> connections, UUID uuid, float[] values) {
+    void sendFrame(GeyserApi api, int tick, UUID uuid, float[] values) {
         if (values.length != 9) throw new IllegalArgumentException("Biome RGB frame must contain nine floats");
-        for (var connection : connections) {
+        // Paper calls once per moving block. Snapshot viewers once per tick without
+        // retaining a disconnected session after the last fall.
+        if (frameConnections == null || connectionTick != tick) {
+            var connections = new ArrayList<WeakReference<GeyserConnection>>();
+            for (var connection : api.onlineConnections()) connections.add(new WeakReference<>(connection));
+            frameConnections = connections;
+            connectionTick = tick;
+        }
+        for (var viewer : frameConnections) {
+            var connection = viewer.get();
+            if (connection == null) continue;
             try {
                 GeyserEntity entity = connection.entities().byUuid(uuid);
                 if (entity == null) continue;
