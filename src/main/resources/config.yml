@@ -77,9 +77,12 @@ effects:
 
 replant:
   enabled: true
-  # If false, consumes one matching sapling from the tree's actual drops.
-  # If true, always replants regardless of whether a sapling dropped.
+  # If false, consumes one matching drop per planting site. If true, planting is free.
   always: false
+  # Replant all four logs of an intact 2x2 base at the cut height.
+  # All four sites must be open on eligible soil. Without four saplings,
+  # leave the drops untouched unless always is true. Other trunks use one site.
+  match-square-trunks: false
   # Seconds of break protection on newly replanted saplings (prevents accidental axe swings).
   protect-seconds: 3
   # Soil blocks eligible for sapling replanting.

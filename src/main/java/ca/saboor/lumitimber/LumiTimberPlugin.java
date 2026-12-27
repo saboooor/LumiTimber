@@ -375,32 +375,13 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     private void replantSapling(TreeDetector.Tree tree, Block initial, List<TimberAnimation.Piece> pieces) {
         if (!settings.replant()) return;
 
-        Block below = initial.getRelative(BlockFace.DOWN);
-        if (!settings.detection().soil().contains(below.getType().name())) return;
-
-        Material saplingMat = Material.matchMaterial(tree.definition().sapling());
-        if (saplingMat == null) return;
-
-        if (settings.replantAlways()) {
-            // Always replant without consuming drops
-            plantSapling(initial, saplingMat);
-        } else {
-            // Consume 1 sapling from the tree's actual drops
-            for (TimberAnimation.Piece piece : pieces) {
-                for (Iterator<ItemStack> it = piece.drops().iterator(); it.hasNext(); ) {
-                    ItemStack drop = it.next();
-                    if (drop.getType() == saplingMat) {
-                        if (drop.getAmount() <= 1) {
-                            it.remove();
-                        } else {
-                            drop.setAmount(drop.getAmount() - 1);
-                        }
-                        plantSapling(initial, saplingMat);
-                        return;
-                    }
-                }
-            }
-        }
+        Material sapling = Material.matchMaterial(tree.definition().sapling());
+        if (sapling == null) return;
+        List<Block> sites = Replanting.sites(initial, tree.logs(), settings.detection().soil(),
+                getConfig().getBoolean("replant.match-square-trunks", false));
+        if (sites.isEmpty()) return;
+        if (!settings.replantAlways() && !Replanting.consume(pieces, sapling, sites.size())) return;
+        for (Block site : sites) plantSapling(site, sapling);
     }
 
     private void plantSapling(Block initial, Material saplingMat) {
