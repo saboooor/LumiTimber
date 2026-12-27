@@ -141,6 +141,8 @@ class BedrockAudienceTest {
         }
         verify(bedrock, times(100)).showEntity(plugin, carrier);
         verify(java, never()).showEntity(eq(plugin), any());
+        verify(world).getPlayers();
+        verify(java).getUniqueId();
         assertEquals(2, lookups.get());
         when(world.getGameTime()).thenReturn(1L);
         when(world.getPlayers()).thenReturn(List.of(java));

@@ -15,6 +15,8 @@ import org.bukkit.persistence.PersistentDataType;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.lang.ref.WeakReference;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,7 +43,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private long nextViewerWarning;
     private UUID viewerWorld;
     private long viewerTick = Long.MIN_VALUE;
-    private final Set<UUID> viewers = new java.util.HashSet<>();
+    private Map<UUID, WeakReference<Player>> viewers = Map.of();
 
     private String extensionVersion;
     private Supplier<List<String>> packVersions;
@@ -68,16 +70,16 @@ final class BedrockTreeRenderer implements AutoCloseable {
     }
 
     private boolean hasViewer(World world) {
-        // The spawn loop runs on the Paper thread. Keep only IDs so an idle
-        // renderer never holds a disconnected player or an unloaded world.
+        // Reuse the filtered audience for every piece in a tick. Weak references
+        // keep an idle renderer from retaining a disconnected player or world.
         long tick = world.getGameTime();
         if (tick != viewerTick || !java.util.Objects.equals(viewerWorld, world.getUID())) {
-            viewers.clear();
+            Map<UUID, WeakReference<Player>> audience = new LinkedHashMap<>();
             boolean failed = false;
             for (Player player : world.getPlayers()) {
                 UUID id = player.getUniqueId();
                 try {
-                    if (isBedrockPlayer(id)) viewers.add(id);
+                    if (isBedrockPlayer(id)) audience.put(id, new WeakReference<>(player));
                 } catch (RuntimeException exception) {
                     if (!failed && !viewerLookupFailed) {
                         plugin.getLogger().warning("Bedrock viewer lookup failed: " + exception);
@@ -85,6 +87,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
                     failed = true;
                 }
             }
+            viewers = audience;
             viewerLookupFailed = failed;
             viewerWorld = world.getUID();
             viewerTick = tick;
@@ -94,6 +97,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
 
     ArmorStand spawn(Location pivot, Location source, BlockData data, Vector3f offset, UUID display) {
         if (!enabled() || !hasViewer(pivot.getWorld())) return null;
+        var audience = viewers.values();
         String material = data.getMaterial().name().toLowerCase(java.util.Locale.ROOT);
         if (!supported.contains(material)) return null;
         float[] tint = FoliageTint.at(data, source);
@@ -122,8 +126,9 @@ final class BedrockTreeRenderer implements AutoCloseable {
                 return null;
             }
             boolean visible = false;
-            for (Player player : pivot.getWorld().getPlayers()) {
-                if (viewers.contains(player.getUniqueId())) visible |= show(player, carrier);
+            for (var viewer : audience) {
+                Player player = viewer.get();
+                if (player != null) visible |= show(player, carrier);
             }
             if (!visible) {
                 remove(carrier);
@@ -140,7 +145,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
         // A join or world change can happen within a previously cached tick.
         viewerTick = Long.MIN_VALUE;
         if (carriers.isEmpty() || updater == null || !hasViewer(player.getWorld())
-                || !viewers.contains(player.getUniqueId())) return;
+                || !viewers.containsKey(player.getUniqueId())) return;
         carriers.values().forEach(carrier -> show(player, carrier));
     }
 
@@ -316,6 +321,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
     }
 
     @Override public void close() {
+        viewers = Map.of();
         packVersions = null;
         extensionVersion = null;
         updater = null;
