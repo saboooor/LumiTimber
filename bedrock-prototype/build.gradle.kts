@@ -14,7 +14,7 @@ configurations.testImplementation { extendsFrom(configurations.compileOnly.get()
 dependencies {
     testImplementation("org.mockito:mockito-core:5.23.0")
     compileOnly("org.geysermc.geyser:api:2.11.0-SNAPSHOT")
-    compileOnly("io.papermc.paper:paper-api:26.3-pre-2.build.0-alpha")
+    compileOnly("io.papermc.paper:paper-api:26.3-rc-3.build.1-alpha")
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
