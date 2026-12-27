@@ -5,6 +5,7 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -88,6 +89,38 @@ class FellingTest {
             var harvest = new TreeProtection.Harvest(blocks, Set.of(suppressed));
             plugin.fellTree(cut, tree, harvest, new LumiTimberPlugin.ChopTool(2, tool), player, new Vector(1, 0, 0), 0);
         }
+    }
+
+    @Test
+    void unrelatedMiningSkipsPlayerChecksAndUsesTheLastValidLogIndex() throws IOException {
+        when(cut.getType()).thenReturn(Material.STONE);
+        plugin.onChop(new BlockBreakEvent(cut, player));
+        verifyNoInteractions(player);
+
+        Path file = plugin.getDataFolder().toPath().resolve("config.yml");
+        Files.writeString(file, """
+                trees:
+                  custom:
+                    logs: [STONE]
+                    leaves: [STONE]
+                    sapling: STONE
+                """);
+        var stone = mock(Material.class);
+        when(stone.name()).thenReturn("STONE");
+        when(stone.isBlock()).thenReturn(true);
+        try (var materials = mockStatic(Material.class)) {
+            materials.when(() -> Material.matchMaterial("STONE")).thenReturn(stone);
+            plugin.reloadConfig();
+        }
+        Files.writeString(file, "trees: {}\ncooldown-ticks: -1\n");
+        assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+        plugin.onChop(new BlockBreakEvent(cut, player));
+        verify(player).hasPermission("lumitimber.chop");
+
+        Files.writeString(file, "trees: {}\n");
+        plugin.reloadConfig();
+        plugin.onChop(new BlockBreakEvent(cut, player));
+        verifyNoMoreInteractions(player);
     }
 
     @Test

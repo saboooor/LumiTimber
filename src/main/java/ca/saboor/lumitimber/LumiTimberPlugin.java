@@ -33,6 +33,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     private final TreeDetector detector = new TreeDetector();
     private Settings settings;
+    private Map<String, List<TreeDetector.Definition>> treesByLog;
+    private Set<String> leafMaterials;
     private FileConfiguration activeConfig;
     private PlacedBlocks placed;
     private TimberAnimation animation;
@@ -41,7 +43,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     private final BedrockTintDiagnostic bedrockTint = new BedrockTintDiagnostic(this);
     private NamespacedKey toggleKey;
     private NamespacedKey lastChopKey;
-    private final SaplingProtection protectedSaplings = new SaplingProtection();
+    private SaplingProtection protectedSaplings;
     private TreeProtection protection;
 
     @Override
@@ -67,8 +69,16 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
 
         Settings next = Settings.load(candidate);
+        Map<String, List<TreeDetector.Definition>> byLog = new HashMap<>();
+        Set<String> leaves = new HashSet<>();
+        for (var tree : next.trees()) {
+            for (String log : tree.logs()) byLog.computeIfAbsent(log, ignored -> new ArrayList<>()).add(tree);
+            leaves.addAll(tree.leaves());
+        }
         activeConfig = candidate;
         settings = next;
+        treesByLog = byLog;
+        leafMaterials = leaves;
     }
 
     @Override
@@ -83,6 +93,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
 
         placed = new PlacedBlocks(this);
+        protectedSaplings = new SaplingProtection();
         protection = new TreeProtection(getServer().getPluginManager(), placed);
         toggleKey = new NamespacedKey(this, "disabled");
         lastChopKey = new NamespacedKey(this, "last_chop");
@@ -113,7 +124,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             animation.close();
         }
         bedrockTrees.close();
-        protectedSaplings.clear();
+        if (protectedSaplings != null) protectedSaplings.clear();
     }
 
     private int damageCost(int logs) {
@@ -147,12 +158,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     private boolean isTreeMaterial(Block block) {
         String name = block.getType().name();
-        for (TreeDetector.Definition t : settings.trees()) {
-            if (t.logs().contains(name) || t.leaves().contains(name)) {
-                return true;
-            }
-        }
-        return TreeAttachments.tracks(name);
+        return treesByLog.containsKey(name) || leafMaterials.contains(name) || TreeAttachments.tracks(name);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -203,7 +209,6 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (protection.probing()) return;
 
         Block initial = event.getBlock();
-        Player player = event.getPlayer();
 
         // Prevent breaking recently replanted saplings during cooldown
         if (protectedSaplings.protects(initial)) {
@@ -211,7 +216,10 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             return;
         }
 
-        // Validate player conditions
+        var candidates = treesByLog.get(initial.getType().name());
+        if (candidates == null) return;
+
+        Player player = event.getPlayer();
         if (!player.hasPermission("lumitimber.chop")) return;
         if (player.getGameMode() != GameMode.SURVIVAL) return;
         if (settings.disabledWorlds().contains(initial.getWorld().getName())) return;
@@ -243,7 +251,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         TreeDetector.Tree tree = detector.detect(
                 access,
                 new TreeDetector.Pos(initial.getX(), initial.getY(), initial.getZ()),
-                settings.trees(),
+                candidates,
                 settings.detection()
         );
         if (tree == null) return;
@@ -378,14 +386,15 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (!settings.domino() || chainDepth >= settings.maxDominoChain()) return;
         World world = struckBlock.getWorld();
         if (settings.disabledWorlds().contains(world.getName())) return;
-        if (!isTreeMaterial(struckBlock)) return;
+        var candidates = treesByLog.get(struckBlock.getType().name());
+        if (candidates == null) return;
 
         TreeDetector.Access access = access(world);
 
         TreeDetector.Tree targetTree = detector.detectDomino(
                 access,
                 new TreeDetector.Pos(struckBlock.getX(), struckBlock.getY(), struckBlock.getZ()),
-                settings.trees(),
+                candidates,
                 settings.detection()
         );
         if (targetTree == null || targetTree.logs().isEmpty()) return;
