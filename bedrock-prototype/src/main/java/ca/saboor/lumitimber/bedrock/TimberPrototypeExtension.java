@@ -12,6 +12,7 @@ import org.geysermc.geyser.api.event.lifecycle.GeyserDefineResourcePacksEvent;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.api.GeyserApi;
+import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
 import org.geysermc.geyser.api.entity.property.BatchPropertyUpdater;
 import org.geysermc.geyser.api.entity.property.type.GeyserFloatEntityProperty;
@@ -37,6 +38,7 @@ public final class TimberPrototypeExtension implements Extension {
     private volatile List<String> packVersions;
     private CustomEntityDefinition log;
     private boolean warned;
+    private long nextFrameWarning;
     private final Map<String, CustomEntityDefinition> treeTypes = new HashMap<>();
     private final Map<String, GeyserFloatEntityProperty[]> treeProperties = new HashMap<>();
     private final Set<String> tintProbes = new java.util.HashSet<>();
@@ -109,19 +111,8 @@ public final class TimberPrototypeExtension implements Extension {
         Bukkit.getScheduler().runTask(geyser, () -> {
             Plugin timber = Bukkit.getPluginManager().getPlugin("LumiTimber");
             if (timber == null || !timber.isEnabled()) return;
-            BiConsumer<UUID, float[]> updater = (uuid, values) -> {
-                if (values.length != 9) throw new IllegalArgumentException("Biome RGB frame must contain nine floats");
-                for (var connection : GeyserApi.api().onlineConnections()) {
-                    GeyserEntity entity = connection.entities().byUuid(uuid);
-                    if (entity == null) continue;
-                    Identifier id = entity.definition().identifier();
-                    if (!"lumitimber".equals(id.namespace())) continue;
-                    GeyserFloatEntityProperty[] properties = treeProperties.get(id.path());
-                    if (properties != null) {
-                        entity.updatePropertiesBatched(batch -> applyFrame(batch, properties, values), false);
-                    }
-                }
-            };
+            BiConsumer<UUID, float[]> updater = (uuid, values) ->
+                    sendFrame(GeyserApi.api().onlineConnections(), uuid, values);
             Predicate<UUID> players = uuid -> GeyserApi.api().connectionByUuid(uuid) != null;
             try {
                 if ((int) timber.getClass().getMethod("bedrockTreeBridgeVersion").invoke(timber) != 3) {
@@ -135,6 +126,29 @@ public final class TimberPrototypeExtension implements Extension {
                 logger().error("Cannot connect biome RGB bridge. Replace BOTH LumiTimber and its Geyser extension with the matching build, then restart: " + exception);
             }
         });
+    }
+
+    void sendFrame(List<? extends GeyserConnection> connections, UUID uuid, float[] values) {
+        if (values.length != 9) throw new IllegalArgumentException("Biome RGB frame must contain nine floats");
+        for (var connection : connections) {
+            try {
+                GeyserEntity entity = connection.entities().byUuid(uuid);
+                if (entity == null) continue;
+                Identifier id = entity.definition().identifier();
+                if (!"lumitimber".equals(id.namespace())) continue;
+                GeyserFloatEntityProperty[] properties = treeProperties.get(id.path());
+                if (properties != null) {
+                    entity.updatePropertiesBatched(batch -> applyFrame(batch, properties, values), false);
+                }
+            } catch (RuntimeException failure) {
+                // The session can disappear between enumeration and the property update.
+                long now = System.currentTimeMillis();
+                if (now >= nextFrameWarning) {
+                    nextFrameWarning = now + 30_000;
+                    logger().warning("Could not update a Bedrock tree viewer: " + failure);
+                }
+            }
+        }
     }
 
     static void applyFrame(BatchPropertyUpdater batch, GeyserFloatEntityProperty[] properties, float[] values) {

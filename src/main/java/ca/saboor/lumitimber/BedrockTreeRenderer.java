@@ -38,6 +38,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private volatile Predicate<UUID> bedrockPlayer;
     private volatile Set<String> supported = Set.of();
     private boolean viewerLookupFailed;
+    private long nextFrameWarning;
     private UUID viewerWorld;
     private long viewerTick = Long.MIN_VALUE;
     private final Set<UUID> viewers = new java.util.HashSet<>();
@@ -49,6 +50,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
 
     void install(BiConsumer<UUID, float[]> updater, Predicate<UUID> bedrockPlayer, Set<String> supported) {
         viewerTick = Long.MIN_VALUE;
+        nextFrameWarning = 0;
         this.supported = Set.copyOf(supported);
         this.bedrockPlayer = bedrockPlayer;
         this.updater = updater;
@@ -242,8 +244,12 @@ final class BedrockTreeRenderer implements AutoCloseable {
                 // also corrects a client that initially saw default properties.
                 callback.accept(carrier.getUniqueId(), frame(rotation, old.tint()));
             } catch (RuntimeException exception) {
-                updater = null;
-                plugin.getLogger().warning("Bedrock tree updates disabled after bridge failure: " + exception);
+                // A later frame carries the full rotation and tint and can recover on its own.
+                long now = System.currentTimeMillis();
+                if (now >= nextFrameWarning) {
+                    nextFrameWarning = now + 30_000;
+                    plugin.getLogger().warning("Could not send Bedrock tree frame, will retry: " + exception);
+                }
             }
         }
     }

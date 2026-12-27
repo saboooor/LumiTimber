@@ -23,6 +23,7 @@ import org.mockito.ArgumentMatchers;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
@@ -146,6 +147,29 @@ class BedrockCarrierTest {
         });
         assertSame(carrier, spawn());
         renderer.update(carrier, new Vector3f(), new Quaternionf().rotationX(1));
+        assertRemoved();
+    }
+
+    @Test
+    void transientFrameFailuresDoNotDisableTheBridgeOrFloodTheLog() {
+        var logger = mock(Logger.class);
+        when(plugin.getLogger()).thenReturn(logger);
+        var attempts = new AtomicInteger();
+        renderer.install((uuid, frame) -> {
+            if (attempts.incrementAndGet() < 3) throw new IllegalStateException("Geyser reconnecting");
+            assertEquals(id, uuid);
+            assertEquals(9, frame.length);
+        }, uuid -> true, Set.of("oak_log"));
+        when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
+        when(carrier.teleport(any(Location.class))).thenReturn(true);
+        assertSame(carrier, spawn());
+        for (int i = 1; i <= 3; i++) {
+            renderer.update(carrier, new Vector3f(), new Quaternionf().rotationX(i * 0.1f));
+        }
+        assertTrue(renderer.connected());
+        assertEquals(3, attempts.get());
+        verify(logger).warning(anyString());
+        renderer.close();
         assertRemoved();
     }
 
