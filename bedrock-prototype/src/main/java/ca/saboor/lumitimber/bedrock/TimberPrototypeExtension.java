@@ -11,6 +11,7 @@ import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
+import org.geysermc.geyser.api.entity.property.BatchPropertyUpdater;
 import org.geysermc.geyser.api.entity.property.type.GeyserFloatEntityProperty;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntityPropertiesEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserPostInitializeEvent;
@@ -88,11 +89,12 @@ public final class TimberPrototypeExtension implements Extension {
                 if (values.length != 9) throw new IllegalArgumentException("Biome RGB frame must contain nine floats");
                 for (var connection : GeyserApi.api().onlineConnections()) {
                     GeyserEntity entity = connection.entities().byUuid(uuid);
-                    if (entity != null) {
-                        String material = entity.definition().identifier().toString().replace("lumitimber:", "");
-                        GeyserFloatEntityProperty[] properties = treeProperties.get(material);
-                        if (properties != null) apply(entity, properties, values, null,
-                                java.util.Arrays.copyOfRange(values, 6, 9));
+                    if (entity == null) continue;
+                    Identifier id = entity.definition().identifier();
+                    if (!"lumitimber".equals(id.namespace())) continue;
+                    GeyserFloatEntityProperty[] properties = treeProperties.get(id.path());
+                    if (properties != null) {
+                        entity.updatePropertiesBatched(batch -> applyFrame(batch, properties, values), false);
                     }
                 }
             };
@@ -110,13 +112,19 @@ public final class TimberPrototypeExtension implements Extension {
         });
     }
 
-    private static void apply(GeyserEntity entity, GeyserFloatEntityProperty[] properties, float[] values, Float axis, float[] tint) {
+    static void applyFrame(BatchPropertyUpdater batch, GeyserFloatEntityProperty[] properties, float[] values) {
+        // Translation stays zero after spawn. Paper moves the carrier itself.
+        for (int i = 0; i < 3; i++) {
+            batch.update(properties[3 + i], values[3 + i]);
+            batch.update(properties[7 + i], values[6 + i]);
+        }
+    }
+
+    private static void apply(GeyserEntity entity, GeyserFloatEntityProperty[] properties, float[] values, float axis, float[] tint) {
         entity.updatePropertiesBatched(batch -> {
             for (int i = 0; i < 6; i++) batch.update(properties[i], values[i]);
-            if (axis != null) batch.update(properties[6], axis);
-            if (tint != null) {
-                for (int i = 0; i < 3; i++) batch.update(properties[7 + i], tint[i]);
-            }
+            batch.update(properties[6], axis);
+            for (int i = 0; i < 3; i++) batch.update(properties[7 + i], tint[i]);
         }, false);
     }
 

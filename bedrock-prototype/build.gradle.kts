@@ -9,7 +9,10 @@ repositories {
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 
+configurations.testImplementation { extendsFrom(configurations.compileOnly.get()) }
+
 dependencies {
+    testImplementation("org.mockito:mockito-core:5.23.0")
     compileOnly("org.geysermc.geyser:api:2.11.0-SNAPSHOT")
     compileOnly("io.papermc.paper:paper-api:26.3-pre-2.build.0-alpha")
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
