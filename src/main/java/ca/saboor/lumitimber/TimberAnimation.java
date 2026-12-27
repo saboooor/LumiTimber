@@ -542,8 +542,9 @@ final class TimberAnimation implements AutoCloseable {
 
         // Only triggerImpact handles collisions. Unload and shutdown can also finish a fall.
         for (DisplayPiece dp : fall.pieces) {
+            boolean particles = dp.piece.isLog() && fall.settings.particles();
             Location dropLoc = fall.stumpCenter;
-            if (fall.settings.realisticDrops()) {
+            if ((particles || !dp.piece.drops().isEmpty()) && fall.settings.realisticDrops()) {
                 Vector3f center = rotateBlockCenter(dp.initialOffset, finalQ);
                 Location landing = fall.pivot.clone().add(center.x, center.y, center.z);
                 int x = landing.getBlockX(), z = landing.getBlockZ();
@@ -557,7 +558,7 @@ final class TimberAnimation implements AutoCloseable {
                 }
             }
 
-            if (fall.settings.particles() && dp.piece.isLog()) {
+            if (particles) {
                 try {
                     world.spawnParticle(Particle.BLOCK, dropLoc, 8, 0.2, 0.2, 0.2, dp.piece.data());
                 } catch (RuntimeException failure) {

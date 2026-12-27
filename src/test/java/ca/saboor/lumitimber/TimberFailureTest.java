@@ -282,6 +282,22 @@ class TimberFailureTest {
     }
 
     @Test
+    void skipsLandingLookupsForEmptyLeavesButKeepsLogParticles() {
+        when(settings.realisticDrops()).thenReturn(true);
+        when(settings.particles()).thenReturn(true);
+        var leaf = new TimberAnimation.Piece(stump.clone().add(0, 4, 0), mock(Leaves.class), List.of(), false);
+        var log = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(), true);
+        animation.play(List.of(leaf, log), stump, new Vector(1, 0, 0), null, settings, 0, done);
+        animation.close();
+        verify(world).getHighestBlockYAt(anyInt(), anyInt());
+        verify(world).spawnParticle(eq(Particle.BLOCK), any(Location.class), eq(8),
+                anyDouble(), anyDouble(), anyDouble(), eq(log.data()));
+        verify(first).remove();
+        verify(second).remove();
+        verify(done).run();
+    }
+
+    @Test
     void failedLandingChunkCheckDuringShutdownStillCleansUp() {
         when(settings.realisticDrops()).thenReturn(true);
         var loot = mock(ItemStack.class);

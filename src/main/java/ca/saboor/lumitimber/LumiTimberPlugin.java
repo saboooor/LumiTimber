@@ -337,9 +337,11 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         for (var entry : snapshots.entrySet()) {
             Block b = entry.getKey();
             boolean isLog = tree.logs().contains(new TreeDetector.Pos(b.getX(), b.getY(), b.getZ()));
-            List<ItemStack> drops = (isLog || settings.leafDrops()) && !harvest.suppressedDrops().contains(b)
-                    ? new ArrayList<>(tool != null ? b.getDrops(tool.item(), player) : b.getDrops())
-                    : new ArrayList<>();
+            List<ItemStack> drops = List.of();
+            if ((isLog || settings.leafDrops()) && !harvest.suppressedDrops().contains(b)) {
+                var loot = tool != null ? b.getDrops(tool.item(), player) : b.getDrops();
+                if (!loot.isEmpty()) drops = new ArrayList<>(loot);
+            }
             pieces.add(new TimberAnimation.Piece(b.getLocation(), entry.getValue(), drops, isLog));
         }
 
