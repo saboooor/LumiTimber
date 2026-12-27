@@ -462,6 +462,15 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String action = args.length == 0 ? "toggle" : args[0].toLowerCase(Locale.ROOT);
 
+        if (action.equals("bedrockstatus")) {
+            if (sender.hasPermission("lumitimber.bedrocktest")) {
+                bedrockTrees.sendStatus(sender);
+            } else {
+                sender.sendMessage(Component.text("You do not have permission to check Bedrock status.", NamedTextColor.RED));
+            }
+            return true;
+        }
+
         if (action.equals("bedrocktinttest")) {
             if (!sender.hasPermission("lumitimber.bedrocktest")) {
                 sender.sendMessage(Component.text("You do not have permission to run the tint diagnostic.", NamedTextColor.RED));
@@ -524,7 +533,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             return true;
         }
 
-        sender.sendMessage(Component.text("Usage: /" + label + " [toggle|reload|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
+        sender.sendMessage(Component.text("Usage: /" + label + " [toggle|reload|bedrockstatus|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
         return true;
     }
 
@@ -536,6 +545,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (sender.hasPermission("lumitimber.reload")) {
             options.add("reload");
         }
+        if (sender.hasPermission("lumitimber.bedrocktest")) options.add("bedrockstatus");
         if (sender.hasPermission("lumitimber.bedrocktest")) options.add("bedrocktest");
         if (sender.hasPermission("lumitimber.bedrocktest")) options.add("bedrocktinttest");
         String prefix = args[0].toLowerCase(Locale.ROOT);
@@ -556,6 +566,11 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     public void installBedrockTreeBridge(java.util.function.BiConsumer<UUID, float[]> updater,
                                        java.util.function.Predicate<UUID> players, Set<String> materials) {
         bedrockTrees.install(updater, players, materials);
+    }
+
+    /** Optional status hook for v3 extensions. A null list means Geyser has not scanned packs yet. */
+    public void installBedrockPackStatus(String extensionVersion, java.util.function.Supplier<List<String>> packs) {
+        bedrockTrees.installPackStatus(extensionVersion, packs);
     }
 
     public int bedrockTreeBridgeVersion() { return 3; }

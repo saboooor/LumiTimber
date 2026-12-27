@@ -112,6 +112,7 @@ for name, geometry in geometries.items():
         assert parents['rotation_y'] == 'rotation_x'
         assert parents['rotation_z'] == 'rotation_y'
         assert parents['axis'] == 'rotation_z'
+assert f'PACK_ID = UUID.fromString("{manifest["header"]["uuid"]}")' in extension, 'Status command must recognize the pack UUID'
 assert manifest['header']['version'] == manifest['modules'][0]['version']
 assert manifest['header']['uuid'] != manifest['modules'][0]['uuid']
 print(f'Validated {len(docs)} JSON files, {len(catalog)} tree materials, all model/animation/render references.')
