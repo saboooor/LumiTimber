@@ -43,9 +43,10 @@ final class TreeProtection {
         }
 
         // Check the entire set after the last callback, including the original cut.
+        var markers = placed.lookup();
         for (var entry : snapshots.entrySet()) {
             Block block = entry.getKey();
-            if (!loaded(block) || !block.getBlockData().matches(entry.getValue()) || placed.contains(block)) {
+            if (!loaded(block) || !block.getBlockData().matches(entry.getValue()) || markers.test(block)) {
                 return null;
             }
         }

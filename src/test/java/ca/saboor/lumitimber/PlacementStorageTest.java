@@ -1,13 +1,53 @@
 package ca.saboor.lumitimber;
 
+import org.bukkit.Chunk;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class PlacementStorageTest {
+    @Test
+    void eachPassReadsEmptyAndMarkedChunksOnlyOnceAndSeesLaterChanges() {
+        var plugin = mock(Plugin.class);
+        when(plugin.namespace()).thenReturn("lumitimber");
+        var markers = new PlacedBlocks(plugin);
+        var world = mock(World.class);
+        var west = mock(Block.class);
+        var east = mock(Block.class);
+        when(west.getX()).thenReturn(-1);
+        when(west.getWorld()).thenReturn(world);
+        when(east.getWorld()).thenReturn(world);
+        var empty = mock(PersistentDataContainer.class);
+        var marked = mock(PersistentDataContainer.class);
+        var left = mock(Chunk.class);
+        var right = mock(Chunk.class);
+        when(left.getPersistentDataContainer()).thenReturn(empty);
+        when(right.getPersistentDataContainer()).thenReturn(marked);
+        when(west.getChunk()).thenReturn(left);
+        when(east.getChunk()).thenReturn(right);
+        when(marked.get(any(), eq(PersistentDataType.INTEGER_ARRAY))).thenReturn(new int[]{0});
+
+        var lookup = markers.lookup();
+        for (int i = 0; i < 100; i++) {
+            assertFalse(lookup.test(west));
+            assertTrue(lookup.test(east));
+        }
+        verify(west).getChunk();
+        verify(east).getChunk();
+
+        when(empty.get(any(), eq(PersistentDataType.INTEGER_ARRAY))).thenReturn(new int[]{15 << 4});
+        assertTrue(markers.lookup().test(west));
+    }
+
     @Test
     void reusesUnchangedArraysAndClearsTheLastMarker() {
         int[] values = {0, 16, 255};

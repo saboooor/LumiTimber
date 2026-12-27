@@ -1,5 +1,6 @@
 package ca.saboor.lumitimber;
 
+import org.bukkit.Chunk;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -8,6 +9,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
  * Persists player-placed tree blocks directly in Paper Chunk PDC (PersistentDataContainer).
@@ -15,6 +17,7 @@ import java.util.*;
  * Chunk PDC unloads when chunks unload and saves natively in Minecraft anvil chunk data.
  */
 final class PlacedBlocks {
+    private static final int[] EMPTY = new int[0];
     private final NamespacedKey key;
 
     PlacedBlocks(Plugin plugin) {
@@ -49,6 +52,21 @@ final class PlacedBlocks {
     boolean contains(Block b) {
         int[] values = b.getChunk().getPersistentDataContainer().get(key, PersistentDataType.INTEGER_ARRAY);
         return values != null && Arrays.binarySearch(values, position(b)) >= 0;
+    }
+
+    /** One read-only pass in a single world. Never reuse across listener callbacks. */
+    Predicate<Block> lookup() {
+        Map<Long, int[]> chunks = new HashMap<>();
+        return block -> {
+            long chunk = Chunk.getChunkKey(block.getX() >> 4, block.getZ() >> 4);
+            int[] values = chunks.get(chunk);
+            if (values == null) {
+                values = block.getChunk().getPersistentDataContainer().get(key, PersistentDataType.INTEGER_ARRAY);
+                if (values == null) values = EMPTY;
+                chunks.put(chunk, values);
+            }
+            return values.length != 0 && Arrays.binarySearch(values, position(block)) >= 0;
+        };
     }
 
     void set(Block b, boolean placed) {

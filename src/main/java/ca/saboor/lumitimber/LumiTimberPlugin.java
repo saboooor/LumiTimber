@@ -272,10 +272,12 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     }
 
     private TreeDetector.Access access(World world) {
+        var markers = placed.lookup();
+        int minHeight = world.getMinHeight(), maxHeight = world.getMaxHeight();
         return new TreeDetector.Access() {
             @Override
             public boolean available(TreeDetector.Pos p) {
-                return p.y() >= world.getMinHeight() && p.y() < world.getMaxHeight() && world.isChunkLoaded(p.x() >> 4, p.z() >> 4);
+                return p.y() >= minHeight && p.y() < maxHeight && world.isChunkLoaded(p.x() >> 4, p.z() >> 4);
             }
 
             private Block block(TreeDetector.Pos p) {
@@ -290,7 +292,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             @Override
             public boolean placed(TreeDetector.Pos p) {
                 Block b = block(p);
-                return placed.contains(b) || (b.getBlockData() instanceof Leaves leaves && leaves.isPersistent());
+                return markers.test(b) || (b.getBlockData() instanceof Leaves leaves && leaves.isPersistent());
             }
         };
     }
@@ -337,11 +339,11 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         int removed = 0;
         int logs = 0;
         try {
+            // Only unmarked blocks passed detection and the final protection check.
             for (Block b : snapshots.keySet()) {
                 b.setType(Material.AIR, false);
                 if (pieces.get(removed).isLog()) logs++;
                 removed++;
-                placed.set(b, false);
             }
         } catch (RuntimeException failure) {
             getLogger().log(Level.WARNING, "Could not finish removing tree at " + initial.getLocation(), failure);

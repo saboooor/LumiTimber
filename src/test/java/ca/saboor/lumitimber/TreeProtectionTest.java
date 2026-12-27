@@ -32,6 +32,7 @@ class TreeProtectionTest {
 
     @BeforeEach
     void setup() {
+        when(placed.lookup()).thenReturn(placed::contains);
         when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         when(cut.getX()).thenReturn(-1);
         for (Block block : List.of(cut, branch, leaf)) {
@@ -98,7 +99,7 @@ class TreeProtectionTest {
         }).when(events).callEvent(any());
         assertNull(protection.check(snapshots, player, original));
         verify(cut, never()).getBlockData();
-        verifyNoInteractions(placed);
+        verify(placed, never()).contains(any());
     }
 
     @Test
