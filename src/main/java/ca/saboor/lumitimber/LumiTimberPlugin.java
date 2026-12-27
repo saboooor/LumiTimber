@@ -87,24 +87,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
                 return true;
             }
         }
-        return false;
-    }
-
-    private boolean isTreeAttachment(Block block) {
-        Material type = block.getType();
-        return type == Material.SNOW
-                || type == Material.SNOW_BLOCK
-                || type == Material.POWDER_SNOW
-                || type == Material.VINE
-                || type == Material.WEEPING_VINES
-                || type == Material.WEEPING_VINES_PLANT
-                || type == Material.TWISTING_VINES
-                || type == Material.TWISTING_VINES_PLANT
-                || type == Material.CAVE_VINES
-                || type == Material.CAVE_VINES_PLANT
-                || type == Material.MOSS_CARPET
-                || type == Material.PALE_MOSS_CARPET
-                || type == Material.PALE_HANGING_MOSS;
+        return TreeAttachments.tracks(name);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -207,29 +190,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             }
         }
 
-        // Build world access adapter for tree detection
         World world = initial.getWorld();
-        TreeDetector.Access access = new TreeDetector.Access() {
-            @Override
-            public boolean available(TreeDetector.Pos p) {
-                return p.y() >= world.getMinHeight() && p.y() < world.getMaxHeight() && world.isChunkLoaded(p.x() >> 4, p.z() >> 4);
-            }
-
-            private Block block(TreeDetector.Pos p) {
-                return world.getBlockAt(p.x(), p.y(), p.z());
-            }
-
-            @Override
-            public String material(TreeDetector.Pos p) {
-                return block(p).getType().name();
-            }
-
-            @Override
-            public boolean placed(TreeDetector.Pos p) {
-                Block b = block(p);
-                return placed.contains(b) || (b.getBlockData() instanceof Leaves leaves && leaves.isPersistent());
-            }
-        };
+        TreeDetector.Access access = access(world);
 
         // Detect tree
         TreeDetector.Tree tree = detector.detect(
@@ -250,52 +212,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             }
         }
 
-        // Snapshot blocks including snow layers resting directly on top of tree leaves/logs
-        List<TreeDetector.Pos> positions = new ArrayList<>(tree.logs());
-        positions.addAll(tree.leaves());
-
-        Map<Block, BlockData> snapshots = new LinkedHashMap<>();
-        for (TreeDetector.Pos p : positions) {
-            Block b = world.getBlockAt(p.x(), p.y(), p.z());
-            snapshots.put(b, b.getBlockData().clone());
-        }
-
-        // Detect snow on top, vines clinging to sides/below, and hanging foliage
-        Set<TreeDetector.Pos> treePosSet = new HashSet<>(positions);
-        for (TreeDetector.Pos p : positions) {
-            // Check all 6 adjacent directions for vines/snow attached to tree logs or leaves
-            int[][] adjDirs = {
-                    {0, 1, 0}, {0, -1, 0},
-                    {1, 0, 0}, {-1, 0, 0},
-                    {0, 0, 1}, {0, 0, -1}
-            };
-            for (int[] dir : adjDirs) {
-                TreeDetector.Pos neighbor = new TreeDetector.Pos(p.x() + dir[0], p.y() + dir[1], p.z() + dir[2]);
-                if (!treePosSet.contains(neighbor) && world.isChunkLoaded(neighbor.x() >> 4, neighbor.z() >> 4)) {
-                    Block neighborBlock = world.getBlockAt(neighbor.x(), neighbor.y(), neighbor.z());
-                    if (isTreeAttachment(neighborBlock)) {
-                        snapshots.put(neighborBlock, neighborBlock.getBlockData().clone());
-                        // If it's a vine column (e.g. vines hanging down), trace downward
-                        if (neighborBlock.getType() == Material.VINE
-                                || neighborBlock.getType() == Material.WEEPING_VINES
-                                || neighborBlock.getType() == Material.WEEPING_VINES_PLANT
-                                || neighborBlock.getType() == Material.PALE_HANGING_MOSS) {
-                            int downY = neighbor.y() - 1;
-                            while (downY >= world.getMinHeight()) {
-                                Block downBlock = world.getBlockAt(neighbor.x(), downY, neighbor.z());
-                                if (downBlock.getType() == neighborBlock.getType()
-                                        || (neighborBlock.getType() == Material.WEEPING_VINES && downBlock.getType() == Material.WEEPING_VINES_PLANT)) {
-                                    snapshots.put(downBlock, downBlock.getBlockData().clone());
-                                    downY--;
-                                } else {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        Map<Block, BlockData> snapshots = snapshot(world, access, tree);
 
         // Probe external protection plugins (WorldGuard, GriefPrevention, Towny, CoreProtect, etc.)
         probing = true;
@@ -323,6 +240,39 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         // Fell the tree and initiate falling animation
         Vector initialFallDir = initial.getLocation().toVector().subtract(player.getLocation().toVector()).setY(0);
         fellTree(initial, tree, snapshots, tool, player, initialFallDir, true, 0);
+    }
+
+    private TreeDetector.Access access(World world) {
+        return new TreeDetector.Access() {
+            @Override
+            public boolean available(TreeDetector.Pos p) {
+                return p.y() >= world.getMinHeight() && p.y() < world.getMaxHeight() && world.isChunkLoaded(p.x() >> 4, p.z() >> 4);
+            }
+
+            private Block block(TreeDetector.Pos p) {
+                return world.getBlockAt(p.x(), p.y(), p.z());
+            }
+
+            @Override
+            public String material(TreeDetector.Pos p) {
+                return block(p).getType().name();
+            }
+
+            @Override
+            public boolean placed(TreeDetector.Pos p) {
+                Block b = block(p);
+                return placed.contains(b) || (b.getBlockData() instanceof Leaves leaves && leaves.isPersistent());
+            }
+        };
+    }
+
+    private Map<Block, BlockData> snapshot(World world, TreeDetector.Access access, TreeDetector.Tree tree) {
+        Map<Block, BlockData> snapshots = new LinkedHashMap<>();
+        for (TreeDetector.Pos p : TreeAttachments.blocks(access, tree, settings.detection().destroyLeaves())) {
+            Block block = world.getBlockAt(p.x(), p.y(), p.z());
+            snapshots.put(block, block.getBlockData().clone());
+        }
+        return snapshots;
     }
 
     /**
@@ -381,27 +331,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (settings.disabledWorlds().contains(world.getName())) return;
         if (!isTreeMaterial(struckBlock)) return;
 
-        TreeDetector.Access access = new TreeDetector.Access() {
-            @Override
-            public boolean available(TreeDetector.Pos p) {
-                return p.y() >= world.getMinHeight() && p.y() < world.getMaxHeight() && world.isChunkLoaded(p.x() >> 4, p.z() >> 4);
-            }
-
-            private Block block(TreeDetector.Pos p) {
-                return world.getBlockAt(p.x(), p.y(), p.z());
-            }
-
-            @Override
-            public String material(TreeDetector.Pos p) {
-                return block(p).getType().name();
-            }
-
-            @Override
-            public boolean placed(TreeDetector.Pos p) {
-                Block b = block(p);
-                return placed.contains(b) || (b.getBlockData() instanceof Leaves leaves && leaves.isPersistent());
-            }
-        };
+        TreeDetector.Access access = access(world);
 
         TreeDetector.Tree targetTree = detector.detect(
                 access,
@@ -420,51 +350,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
         Block baseBlock = world.getBlockAt(basePos.x(), basePos.y(), basePos.z());
 
-        // Snapshot blocks including snow layers resting directly on top of tree leaves/logs
-        List<TreeDetector.Pos> positions = new ArrayList<>(targetTree.logs());
-        positions.addAll(targetTree.leaves());
-
-        Map<Block, BlockData> snapshots = new LinkedHashMap<>();
-        for (TreeDetector.Pos p : positions) {
-            Block b = world.getBlockAt(p.x(), p.y(), p.z());
-            snapshots.put(b, b.getBlockData().clone());
-        }
-
-        // Detect snow on top, vines clinging to sides/below, and hanging foliage
-        Set<TreeDetector.Pos> treePosSet = new HashSet<>(positions);
-        for (TreeDetector.Pos p : positions) {
-            int[][] adjDirs = {
-                    {0, 1, 0}, {0, -1, 0},
-                    {1, 0, 0}, {-1, 0, 0},
-                    {0, 0, 1}, {0, 0, -1}
-            };
-            for (int[] dir : adjDirs) {
-                TreeDetector.Pos neighbor = new TreeDetector.Pos(p.x() + dir[0], p.y() + dir[1], p.z() + dir[2]);
-                if (!treePosSet.contains(neighbor) && world.isChunkLoaded(neighbor.x() >> 4, neighbor.z() >> 4)) {
-                    Block neighborBlock = world.getBlockAt(neighbor.x(), neighbor.y(), neighbor.z());
-                    if (isTreeAttachment(neighborBlock)) {
-                        snapshots.put(neighborBlock, neighborBlock.getBlockData().clone());
-                        // If it's a vine column (e.g. vines hanging down), trace downward
-                        if (neighborBlock.getType() == Material.VINE
-                                || neighborBlock.getType() == Material.WEEPING_VINES
-                                || neighborBlock.getType() == Material.WEEPING_VINES_PLANT
-                                || neighborBlock.getType() == Material.PALE_HANGING_MOSS) {
-                            int downY = neighbor.y() - 1;
-                            while (downY >= world.getMinHeight()) {
-                                Block downBlock = world.getBlockAt(neighbor.x(), downY, neighbor.z());
-                                if (downBlock.getType() == neighborBlock.getType()
-                                        || (neighborBlock.getType() == Material.WEEPING_VINES && downBlock.getType() == Material.WEEPING_VINES_PLANT)) {
-                                    snapshots.put(downBlock, downBlock.getBlockData().clone());
-                                    downY--;
-                                } else {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        Map<Block, BlockData> snapshots = snapshot(world, access, targetTree);
 
         // Check protection with simulated event
         if (player != null) {
