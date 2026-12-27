@@ -98,6 +98,20 @@ class PlayerCommandTest {
     }
 
     @Test
+    void biomeSuggestionsAndOverrideOnlyApplyToBiomeColoredSpecies() {
+        String[] args = {"bedrocktest", "tree", "OAK", "Minecraft:Sw"};
+        assertTrue(plugin.onTabComplete(player, null, "timber", args).isEmpty());
+        when(player.hasPermission("lumitimber.bedrocktest")).thenReturn(true);
+        assertEquals(List.of("minecraft:swamp"), plugin.onTabComplete(player, null, "timber", args));
+        assertTrue(run(player, args).contains("Unknown biome"));
+        args[2] = "cherry";
+        assertTrue(plugin.onTabComplete(player, null, "timber", args).isEmpty());
+        args[3] = "swamp";
+        assertTrue(run(player, args).contains("fixed color"));
+        verify(player, never()).getLocation();
+    }
+
+    @Test
     void noArgumentsStillToggleThePreference() {
         assertTrue(run(player).contains("disabled"));
         verify(data).set(disabled, PersistentDataType.BYTE, (byte) 1);

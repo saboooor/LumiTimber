@@ -95,12 +95,14 @@ final class BedrockTreeRenderer implements AutoCloseable {
         return !viewers.isEmpty();
     }
 
-    ArmorStand spawn(Location pivot, Location source, BlockData data, Vector3f offset, UUID display) {
+    ArmorStand spawn(Location pivot, TimberAnimation.Piece piece, Vector3f offset, UUID display) {
         if (!enabled() || !hasViewer(pivot.getWorld())) return null;
         var audience = viewers.values();
+        BlockData data = piece.data();
         String material = data.getMaterial().name().toLowerCase(java.util.Locale.ROOT);
         if (!supported.contains(material)) return null;
-        float[] tint = FoliageTint.at(data, source);
+        float[] tint = piece.previewTint() == null
+                ? FoliageTint.at(data, piece.source()) : FoliageTint.channels(piece.previewTint());
         float axis = data instanceof Orientable oriented ? switch (oriented.getAxis()) {
             case X -> 1; case Z -> 2; default -> 0;
         } : 0;

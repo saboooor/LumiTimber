@@ -66,12 +66,18 @@ Use `/timber bedrocktest tree` in an open area to preview an oak fall. Use tab
 completion after `tree` to see the species supported by the server. Try
 `/timber bedrocktest tree dark_oak` or `/timber bedrocktest tree flowering_azalea`.
 Newer servers also offer `red_poplar`, `orange_poplar` and `yellow_poplar`.
-The 25-piece sample starts eight
-blocks ahead and falls to your right. It uses the normal Java and Bedrock
+The 25-piece sample starts eight blocks ahead and falls to your right.
+It uses the normal Java and Bedrock
 renderers, source biome, timing, terrain checks, bounce and cleanup. Nearby
 players can compare the same fall on both clients. It requires the existing
 Bedrock test permission, enabled animations, and enough free animation slots.
 It does not edit blocks, create loot, harm players, or trigger other trees.
+
+To check Bedrock foliage without traveling, try `/timber bedrocktest tree oak swamp`
+and then `/timber bedrocktest tree oak desert`. The message shows the expected
+RGB value (`#6A7039` for swamp). The optional biome applies only to the sample
+leaves on Bedrock. Java keeps using the local biome. Oak, jungle, acacia and
+dark oak support this option. Other species keep their fixed colors.
 
 Chop a natural oak tree with an axe. Java viewers should see block displays and
 Bedrock viewers should see textured custom entities following the same fall.

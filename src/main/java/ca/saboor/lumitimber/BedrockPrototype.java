@@ -39,10 +39,28 @@ final class BedrockPrototype implements AutoCloseable {
     void preview(Player player, String[] args, TimberAnimation animation, Settings settings) {
         String name = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "oak";
         var species = TreePreview.SPECIES.get(name);
-        if (!"tree".equalsIgnoreCase(args[1]) || args.length > 3 || species == null) {
-            player.sendMessage(Component.text("Use /timber bedrocktest tree [species]. Available trees include "
+        if (!"tree".equalsIgnoreCase(args[1]) || args.length > 4 || species == null) {
+            player.sendMessage(Component.text("Use /timber bedrocktest tree [species] [biome]. Available trees include "
                     + String.join(", ", TreePreview.SPECIES.keySet()) + ".", NamedTextColor.RED));
             return;
+        }
+        Integer tint = null;
+        String detail = " for nearby players. No blocks or items change.";
+        if (args.length == 4) {
+            String material = species.leaves().name();
+            if (!FoliageTint.usesBiome(material)) {
+                player.sendMessage(Component.text(name + " leaves have a fixed color. Try oak, jungle, acacia or dark_oak.",
+                        NamedTextColor.YELLOW));
+                return;
+            }
+            String biome = FoliageTint.biomeName(args[3]);
+            if (biome == null) {
+                player.sendMessage(Component.text("Unknown biome " + args[3] + ". Use tab completion for available names.",
+                        NamedTextColor.RED));
+                return;
+            }
+            tint = FoliageTint.color(material, "minecraft:" + biome);
+            detail = String.format(Locale.ROOT, " | Bedrock %s #%06X | Java uses the local biome.", biome, tint);
         }
         if (!settings.animated() || !plugin.getConfig().getBoolean("bedrock.enabled", true)) {
             player.sendMessage(Component.text("Enable animation.enabled and bedrock.enabled for a tree preview.", NamedTextColor.YELLOW));
@@ -55,7 +73,7 @@ final class BedrockPrototype implements AutoCloseable {
         }
         try {
             TreePreview tree = TreePreview.create(player.getLocation(), species.log().createBlockData(),
-                    species.leaves().createBlockData());
+                    species.leaves().createBlockData(), tint);
             if (!tree.fits(animation.totalActiveBlocks(), settings.maxEntities())) {
                 viewers.remove(owner);
                 player.sendMessage(Component.text("The preview needs a loaded area and 25 free animation slots.", NamedTextColor.YELLOW));
@@ -68,8 +86,7 @@ final class BedrockPrototype implements AutoCloseable {
             } else if (!plugin.bedrockTrees().connected()) {
                 player.sendMessage(Component.text("Java preview only. The Bedrock bridge is disconnected.", NamedTextColor.YELLOW));
             } else {
-                player.sendMessage(Component.text("Previewing " + name + " for nearby players. No blocks or items change.",
-                        NamedTextColor.GREEN));
+                player.sendMessage(Component.text("Previewing " + name + detail, NamedTextColor.GREEN));
             }
         } catch (RuntimeException exception) {
             viewers.remove(owner);

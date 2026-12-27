@@ -60,7 +60,21 @@ class BedrockCarrierTest {
 
     private ArmorStand spawn() {
         Location pivot = new Location(world, 0.5, 64, 0.5);
-        return renderer.spawn(pivot, pivot, data, new Vector3f(-0.5f, 0, -0.5f), displayId);
+        var piece = new TimberAnimation.Piece(pivot, data, List.of(), true);
+        return renderer.spawn(pivot, piece, new Vector3f(-0.5f, 0, -0.5f), displayId);
+    }
+
+    @Test
+    void previewTintReachesTheCarrierWithoutSamplingTheWorld() {
+        when(data.getMaterial()).thenReturn(Material.OAK_LEAVES);
+        when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
+        renderer.install((uuid, frame) -> fail(), uuid -> true, Set.of("oak_leaves"));
+        var pivot = new Location(world, 0, 64, 0);
+        var piece = new TimberAnimation.Piece(pivot, data, List.of(), false, 0x6A7039);
+        assertSame(carrier, renderer.spawn(pivot, piece, new Vector3f(), displayId));
+        assertArrayEquals(FoliageTint.channels(0x6A7039), (float[]) renderer.snapshot(id)[3]);
+        verify(world, never()).getBlockAt(any(Location.class));
+        renderer.close();
     }
 
     private void assertRemoved() {

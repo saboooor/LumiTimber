@@ -26,7 +26,11 @@ import java.util.logging.Level;
  */
 final class TimberAnimation implements AutoCloseable {
 
-    record Piece(Location source, BlockData data, List<ItemStack> drops, boolean isLog) {}
+    record Piece(Location source, BlockData data, List<ItemStack> drops, boolean isLog, Integer previewTint) {
+        Piece(Location source, BlockData data, List<ItemStack> drops, boolean isLog) {
+            this(source, data, drops, isLog, null);
+        }
+    }
 
     private static final class DisplayPiece {
         final BlockDisplay display;
@@ -263,7 +267,7 @@ final class TimberAnimation implements AutoCloseable {
             int z = (int) Math.floor(pivot.getZ() + center.z);
             if (!world.isChunkLoaded(x >> 4, z >> 4)) return;
             try {
-                dp.bedrockCarrier = renderer.spawn(pivot, source, dp.piece.data(),
+                dp.bedrockCarrier = renderer.spawn(pivot, dp.piece,
                         center.sub(0.5f, 0.5f, 0.5f), dp.display.getUniqueId());
                 if (finished) renderer.remove(dp.bedrockCarrier);
             } catch (RuntimeException exception) {
@@ -439,7 +443,7 @@ final class TimberAnimation implements AutoCloseable {
                     d.setTransformation(new Transformation(offset, rotIdentity, scaleOne, rotIdentity));
                     // Register the companion before Paper sends the display spawn to Geyser.
                     try {
-                        carrier[0] = plugin.bedrockTrees().spawn(pivot, piece.source(), piece.data(), offset, d.getUniqueId());
+                        carrier[0] = plugin.bedrockTrees().spawn(pivot, piece, offset, d.getUniqueId());
                     } catch (RuntimeException e) {
                         plugin.getLogger().warning("Failed to spawn Bedrock timber carrier: " + e.getMessage());
                     }

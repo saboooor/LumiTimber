@@ -38,11 +38,14 @@ record TreePreview(Location origin, Vector direction, List<TimberAnimation.Piece
     static List<String> suggestions(String[] args) {
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
         if (args.length == 2) return "tree".startsWith(prefix) ? List.of("tree") : List.of();
-        if (args.length != 3 || !args[1].equalsIgnoreCase("tree")) return List.of();
-        return SPECIES.keySet().stream().filter(name -> name.startsWith(prefix)).toList();
+        if (!args[1].equalsIgnoreCase("tree")) return List.of();
+        if (args.length == 3) return SPECIES.keySet().stream().filter(name -> name.startsWith(prefix)).toList();
+        Species species = SPECIES.get(args[2].toLowerCase(Locale.ROOT));
+        if (args.length != 4 || species == null || !FoliageTint.usesBiome(species.leaves().name())) return List.of();
+        return FoliageTint.suggestions(prefix);
     }
 
-    static TreePreview create(Location viewer, BlockData log, BlockData leaves) {
+    static TreePreview create(Location viewer, BlockData log, BlockData leaves, Integer leafTint) {
         Vector forward = viewer.getDirection().setY(0);
         if (forward.lengthSquared() < 0.001) forward = new Vector(0, 0, 1);
         forward.normalize();
@@ -59,7 +62,7 @@ record TreePreview(Location origin, Vector direction, List<TimberAnimation.Piece
                 for (int z = -1; z <= 1; z++) {
                     int distance = Math.abs(x) + Math.abs(z);
                     if (y == 4 ? distance > 1 : distance == 0) continue;
-                    pieces.add(new TimberAnimation.Piece(origin.clone().add(x, y, z), leaves, List.of(), false));
+                    pieces.add(new TimberAnimation.Piece(origin.clone().add(x, y, z), leaves, List.of(), false, leafTint));
                 }
             }
         }

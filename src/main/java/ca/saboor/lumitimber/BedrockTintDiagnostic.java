@@ -22,7 +22,6 @@ final class BedrockTintDiagnostic implements AutoCloseable {
     private static final String[] MODES = {"fixed", "biome", "overlay", "solid", "biome_overlay", "dye"};
     private static final String[] LABELS = {"1 fixed", "2 biome", "3 cyan", "4 solid", "5 direct", "6 dye"};
     private static final List<String> DEFAULT_BIOMES = List.of("swamp", "jungle", "desert");
-    private static final List<String> BIOMES = FoliageTint.biomes();
 
     private record Sample(String material, String label, int rgb) {}
     private record Probe(Sample sample, boolean mapped) {}
@@ -47,7 +46,7 @@ final class BedrockTintDiagnostic implements AutoCloseable {
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
         if (args.length == 2) return "compare".startsWith(prefix) ? List.of("compare") : List.of();
         if (args.length > 5 || !args[1].equalsIgnoreCase("compare")) return List.of();
-        return BIOMES.stream().filter(biome -> biome.startsWith(prefix)).toList();
+        return FoliageTint.suggestions(prefix);
     }
 
     void spawn(Player player, String[] args) {
@@ -67,8 +66,8 @@ final class BedrockTintDiagnostic implements AutoCloseable {
             List<String> biomes = args.length == 2 ? DEFAULT_BIOMES : Arrays.asList(args).subList(2, args.length);
             List<String> values = new ArrayList<>();
             for (String name : biomes) {
-                String biome = name.toLowerCase(Locale.ROOT).replaceFirst("^minecraft:", "");
-                if (!BIOMES.contains(biome)) {
+                String biome = FoliageTint.biomeName(name);
+                if (biome == null) {
                     player.sendMessage(Component.text("Unknown biome " + name + ". Use tab completion for available names.",
                             NamedTextColor.RED));
                     return;

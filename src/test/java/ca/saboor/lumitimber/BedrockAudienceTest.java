@@ -48,8 +48,9 @@ class BedrockAudienceTest {
         renderer.install((uuid, frame) -> fail(), bedrockId::equals, Set.of("oak_log"));
 
         BlockData data = mock(BlockData.class);
+        var piece = new TimberAnimation.Piece(stump, data, List.of(), true);
         for (int i = 0; i < 100; i++) {
-            assertNull(renderer.spawn(stump, stump, data, new Vector3f(), UUID.randomUUID()));
+            assertNull(renderer.spawn(stump, piece, new Vector3f(), UUID.randomUUID()));
         }
         verify(world).getPlayers();
         verifyNoInteractions(data);
@@ -136,8 +137,9 @@ class BedrockAudienceTest {
         when(world.createEntity(any(Location.class), eq(ArmorStand.class))).thenReturn(carrier);
         when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
 
+        var piece = new TimberAnimation.Piece(stump, data, List.of(), true);
         for (int i = 0; i < 100; i++) {
-            assertSame(carrier, renderer.spawn(stump, stump, data, new Vector3f(), UUID.randomUUID()));
+            assertSame(carrier, renderer.spawn(stump, piece, new Vector3f(), UUID.randomUUID()));
         }
         verify(bedrock, times(100)).showEntity(plugin, carrier);
         verify(java, never()).showEntity(eq(plugin), any());
@@ -182,7 +184,7 @@ class BedrockAudienceTest {
             return display;
         });
         when(renderer.waitingForViewer(world)).thenReturn(true, true, false);
-        when(renderer.spawn(any(), any(), any(), any(), eq(id))).thenReturn(null, carrier);
+        when(renderer.spawn(any(), any(), any(), eq(id))).thenReturn(null, carrier);
         var settings = mock(Settings.class);
         when(settings.animated()).thenReturn(true);
         when(settings.animationDurationTicks()).thenReturn(10);
@@ -199,12 +201,12 @@ class BedrockAudienceTest {
             var offset = ArgumentCaptor.forClass(Vector3f.class);
             verify(renderer).update(eq(carrier), offset.capture(), rotation.capture());
             var spawns = ArgumentCaptor.forClass(Vector3f.class);
-            verify(renderer, times(2)).spawn(any(), eq(source), eq(data), spawns.capture(), eq(id));
+            verify(renderer, times(2)).spawn(any(), same(piece), spawns.capture(), eq(id));
             Vector3f expected = BedrockTreeRenderer.center(offset.getValue(), rotation.getValue());
             assertTrue(expected.x > offset.getValue().x + 0.5f);
             assertTrue(expected.equals(spawns.getValue().add(0.5f, 0.5f, 0.5f), 0.0001f));
             tick.getValue().run();
-            verify(renderer, times(2)).spawn(any(), any(), any(), any(), eq(id));
+            verify(renderer, times(2)).spawn(any(), any(), any(), eq(id));
         }
     }
 }
