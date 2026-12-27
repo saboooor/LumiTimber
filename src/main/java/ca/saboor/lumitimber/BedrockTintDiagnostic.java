@@ -114,7 +114,6 @@ final class BedrockTintDiagnostic implements AutoCloseable {
             }
             message = "Tint diagnostic 0.2.9: biome " + local + String.format(Locale.ROOT, ", expected oak RGB #%06X", rgb);
         }
-        remove(owner);
         Vector forward = source.getDirection().setY(0);
         if (forward.lengthSquared() < 0.001) forward = new Vector(0, 0, 1);
         forward.normalize();
@@ -122,15 +121,24 @@ final class BedrockTintDiagnostic implements AutoCloseable {
         Location center = source.clone().add(forward.clone().multiply(5));
         center.setYaw(0);
         center.setPitch(0);
+        List<Location> positions = new ArrayList<>(samples.size());
+        for (int i = 0; i < samples.size(); i++) {
+            double column = compare ? i - (samples.size() - 1) / 2.0 : i % 3 - 1;
+            double height = compare ? 1.6 : i < 3 ? 2.8 : 1;
+            Location position = center.clone().add(right.clone().multiply(column * 1.8)).add(0, height, 0);
+            if (!TreePreview.available(position)) {
+                player.sendMessage(Component.text("Tint samples need a loaded area within world height.", NamedTextColor.YELLOW));
+                return;
+            }
+            positions.add(position);
+        }
+        remove(owner);
         List<ArmorStand> entities = new ArrayList<>();
         runs.put(owner, entities);
         try {
             for (int i = 0; i < samples.size(); i++) {
                 Sample sample = samples.get(i);
-                double column = compare ? i - (samples.size() - 1) / 2.0 : i % 3 - 1;
-                double height = compare ? 1.6 : i < 3 ? 2.8 : 1;
-                Location position = center.clone().add(right.clone().multiply(column * 1.8)).add(0, height, 0);
-                ArmorStand stand = source.getWorld().spawn(position, ArmorStand.class, entity -> {
+                ArmorStand stand = source.getWorld().spawn(positions.get(i), ArmorStand.class, entity -> {
                     // Publish the snapshot before any spawn packets can be sent.
                     entities.add(entity);
                     states.put(entity.getUniqueId(), new Probe(sample, false));

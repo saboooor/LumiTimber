@@ -104,8 +104,7 @@ final class BedrockPrototype implements AutoCloseable {
         Cube cube = new Cube(player);
         cubes.put(owner, cube);
         try {
-            cube.start();
-            return true;
+            return cube.start();
         } catch (RuntimeException exception) {
             cube.stop();
             plugin.getLogger().warning("Could not start the Bedrock test cube: " + exception);
@@ -123,13 +122,18 @@ final class BedrockPrototype implements AutoCloseable {
 
         Cube(Player player) { this.player = player; }
 
-        void start() {
+        boolean start() {
             Location pivot = player.getLocation();
             Vector forward = pivot.getDirection().setY(0);
             if (forward.lengthSquared() < 0.001) forward = new Vector(0, 0, 1);
             pivot.add(forward.normalize().multiply(3));
             pivot.setYaw(0);
             pivot.setPitch(0);
+            if (!TreePreview.available(pivot)) {
+                stop();
+                player.sendMessage(Component.text("The test cube needs a loaded area within world height.", NamedTextColor.YELLOW));
+                return false;
+            }
             pivot.getWorld().spawn(pivot, BlockDisplay.class, entity -> {
                 // The consumer runs before spawn packets are sent to any viewer.
                 display = entity;
@@ -141,6 +145,7 @@ final class BedrockPrototype implements AutoCloseable {
                 entity.setInterpolationDuration(2);
                 entity.setTransformation(transform(0));
             });
+            if (cubes.get(player.getUniqueId()) != this) return false;
             if (!display.isValid()) throw new IllegalStateException("Test display spawn cancelled");
             pivot.getWorld().spawn(pivot, ArmorStand.class, entity -> {
                 carrier = entity;
@@ -152,8 +157,10 @@ final class BedrockPrototype implements AutoCloseable {
                 entity.setBasePlate(false);
                 // Keep visible: Java invisibility would also hide the custom Bedrock model.
             });
+            if (cubes.get(player.getUniqueId()) != this) return false;
             if (!carrier.isValid()) throw new IllegalStateException("Test carrier spawn cancelled");
             task = plugin.getServer().getScheduler().runTaskTimer(plugin, this, 1, 2);
+            return true;
         }
 
         @Override public void run() {

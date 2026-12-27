@@ -70,13 +70,16 @@ record TreePreview(Location origin, Vector direction, List<TimberAnimation.Piece
     }
 
     boolean fits(int occupied, int limit) {
-        if (occupied + pieces.size() > limit) return false;
-        var world = origin.getWorld();
+        if (occupied > limit - pieces.size()) return false;
         for (var piece : pieces) {
-            Location source = piece.source();
-            if (source.getBlockY() < world.getMinHeight() || source.getBlockY() >= world.getMaxHeight()
-                    || !world.isChunkLoaded(source.getBlockX() >> 4, source.getBlockZ() >> 4)) return false;
+            if (!available(piece.source())) return false;
         }
         return true;
+    }
+
+    static boolean available(Location position) {
+        var world = position.getWorld();
+        return position.getBlockY() >= world.getMinHeight() && position.getBlockY() < world.getMaxHeight()
+                && world.isChunkLoaded(position.getBlockX() >> 4, position.getBlockZ() >> 4);
     }
 }

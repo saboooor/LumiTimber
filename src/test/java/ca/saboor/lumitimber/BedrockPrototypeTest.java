@@ -41,6 +41,8 @@ class BedrockPrototypeTest {
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(player.isOnline()).thenReturn(true);
         when(player.getWorld()).thenReturn(world);
+        when(world.getMaxHeight()).thenReturn(320);
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         when(player.getLocation()).thenAnswer(call -> new Location(world, 0, 64, 0));
         when(display.getUniqueId()).thenReturn(UUID.randomUUID());
         when(display.isValid()).thenReturn(true);
@@ -67,6 +69,28 @@ class BedrockPrototypeTest {
         assertFalse(prototype.contains(display.getUniqueId()));
         verify(display).remove();
         verify(carrier).remove();
+    }
+
+    @Test
+    void unavailableCubeDoesNotSpawnAndAllowsImmediateRetry() {
+        when(world.isChunkLoaded(0, 0)).thenReturn(false, true);
+        assertFalse(prototype.spawn(player));
+        verifyNoInteractions(scheduler, display, carrier);
+        assertTrue(prototype.spawn(player));
+        prototype.close();
+        assertRemoved();
+    }
+
+    @Test
+    void shutdownDuringDisplayCreationDoesNotLeaveACarrierOrTimer() {
+        doAnswer(call -> {
+            call.<Consumer<BlockDisplay>>getArgument(2).accept(display);
+            prototype.close();
+            return display;
+        }).when(world).spawn(any(Location.class), eq(BlockDisplay.class), ArgumentMatchers.<Consumer<BlockDisplay>>any());
+        assertFalse(prototype.spawn(player));
+        verify(display).remove();
+        verifyNoInteractions(carrier, scheduler);
     }
 
     @Test

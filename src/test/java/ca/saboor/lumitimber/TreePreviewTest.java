@@ -106,6 +106,7 @@ class TreePreviewTest {
         when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         assertTrue(tree.fits(5, 30));
         assertFalse(tree.fits(6, 30));
+        assertFalse(tree.fits(Integer.MAX_VALUE, 30));
         when(world.getMaxHeight()).thenReturn(68);
         assertFalse(tree.fits(0, 25));
     }

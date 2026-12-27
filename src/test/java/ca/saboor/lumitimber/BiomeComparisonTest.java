@@ -45,6 +45,8 @@ class BiomeComparisonTest {
         when(scheduler.runTaskLater(eq(plugin), any(Runnable.class), anyLong())).thenReturn(mock(BukkitTask.class));
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(player.getLocation()).thenReturn(new Location(world, 0, 64, 0));
+        when(world.getMaxHeight()).thenReturn(320);
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         when(renderer.isBedrockPlayer(player.getUniqueId())).thenReturn(true);
         when(world.spawn(any(Location.class), eq(ArmorStand.class),
                 ArgumentMatchers.<Consumer<ArmorStand>>any())).thenAnswer(call -> {
@@ -149,6 +151,19 @@ class BiomeComparisonTest {
         diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare", "swamp"});
         when(world.getBlockAt(any(Location.class))).thenThrow(new IllegalStateException("unloaded"));
         diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare", "here"});
+        assertEquals(1, stands.size());
+        assertNotNull(diagnostic.snapshot(stands.getFirst().getUniqueId()));
+        diagnostic.close();
+    }
+
+    @Test
+    void checksTheWholeRowBeforeReplacingExistingSamples() {
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare", "swamp"});
+        when(world.isChunkLoaded(-1, 0)).thenReturn(false);
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare"});
+        verify(world).isChunkLoaded(-1, 0);
+        when(world.getMaxHeight()).thenReturn(65);
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare", "desert"});
         assertEquals(1, stands.size());
         assertNotNull(diagnostic.snapshot(stands.getFirst().getUniqueId()));
         diagnostic.close();
