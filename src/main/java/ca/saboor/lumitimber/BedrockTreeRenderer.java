@@ -6,6 +6,7 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Orientable;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.persistence.PersistentDataType;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -19,7 +20,7 @@ import java.util.function.Predicate;
 
 /** Optional bridge using JDK types across the Paper and Geyser class loaders. */
 final class BedrockTreeRenderer implements AutoCloseable {
-    private record State(String material, float axis, float[] transform, Location pivot, float[] tint) {}
+    private record State(String material, float axis, float[] transform, Location pivot, float[] tint, UUID display) {}
     private final LumiTimberPlugin plugin;
     private final Map<UUID, State> states = new ConcurrentHashMap<>();
     private final Map<UUID, ArmorStand> carriers = new ConcurrentHashMap<>();
@@ -45,33 +46,33 @@ final class BedrockTreeRenderer implements AutoCloseable {
         float axis = data instanceof Orientable oriented ? switch (oriented.getAxis()) {
             case X -> 1; case Z -> 2; default -> 0;
         } : 0;
-        UUID[] created = new UUID[1];
-        ArmorStand carrier;
+        Vector3f center = center(offset, new Quaternionf());
+        Location position = pivot.clone().add(center.x, center.y, center.z);
+        ArmorStand carrier = pivot.getWorld().createEntity(position, ArmorStand.class);
+        carrier.setVisibleByDefault(false);
+        carrier.setMarker(true);
+        carrier.setGravity(false);
+        carrier.setInvulnerable(true);
+        carrier.setPersistent(false);
+        carrier.setSilent(true);
+        carrier.setBasePlate(false);
+        carrier.getPersistentDataContainer().set(new NamespacedKey(plugin, "animation_display"), PersistentDataType.BYTE, (byte) 1);
+
+        UUID id = carrier.getUniqueId();
+        states.put(id, new State(material, axis, new float[6], pivot.clone(), tint, display));
+        carriers.put(id, carrier);
+        javaDisplays.add(display);
         try {
-            Vector3f center = center(offset, new Quaternionf());
-            carrier = pivot.getWorld().spawn(pivot.clone().add(center.x, center.y, center.z), ArmorStand.class, entity -> {
-            created[0] = entity.getUniqueId();
-            states.put(entity.getUniqueId(), new State(material, axis, orientation(new Quaternionf()), pivot.clone(), tint));
-            carriers.put(entity.getUniqueId(), entity);
-            entity.setVisibleByDefault(false);
-            entity.setGravity(false);
-            entity.setInvulnerable(true);
-            entity.setPersistent(false);
-            entity.setSilent(true);
-            entity.setBasePlate(false);
-            entity.getPersistentDataContainer().set(new NamespacedKey(plugin, "animation_display"), PersistentDataType.BYTE, (byte) 1);
-            });
-        } catch (RuntimeException exception) {
-            if (created[0] != null) {
-                states.remove(created[0]);
-                ArmorStand failed = carriers.remove(created[0]);
-                if (failed != null) failed.remove();
+            if (!carrier.spawnAt(position, SpawnReason.CUSTOM)) {
+                remove(carrier);
+                return null;
             }
+            for (Player player : pivot.getWorld().getPlayers()) show(player, carrier);
+            return carrier;
+        } catch (RuntimeException exception) {
+            remove(carrier);
             throw exception;
         }
-        javaDisplays.add(display);
-        for (Player player : pivot.getWorld().getPlayers()) show(player, carrier);
-        return carrier;
     }
 
     void show(Player player) { carriers.values().forEach(carrier -> show(player, carrier)); }
@@ -102,9 +103,20 @@ final class BedrockTreeRenderer implements AutoCloseable {
         Vector3f center = center(offset, rotation);
         Location destination = old.pivot().clone().add(center.x, center.y, center.z);
         if (!destination.getWorld().isChunkLoaded(destination.getBlockX() >> 4, destination.getBlockZ() >> 4)) return;
-        carrier.teleport(destination);
-        float[] values = orientation(rotation);
-        states.put(carrier.getUniqueId(), new State(old.material(), old.axis(), values, old.pivot(), old.tint()));
+        if (!carrier.isValid()) {
+            remove(carrier);
+            return;
+        }
+        try {
+            if (!carrier.teleport(destination)) return;
+        } catch (RuntimeException exception) {
+            remove(carrier);
+            plugin.getLogger().warning("Removed failed Bedrock carrier: " + exception);
+            return;
+        }
+        // A teleport event can synchronously end the fall and remove the state.
+        State next = new State(old.material(), old.axis(), orientation(rotation), old.pivot(), old.tint(), old.display());
+        if (!states.replace(carrier.getUniqueId(), old, next)) return;
         BiConsumer<UUID, float[]> callback = updater;
         if (callback != null) {
             try {
@@ -145,18 +157,24 @@ final class BedrockTreeRenderer implements AutoCloseable {
         return values;
     }
 
-    void remove(ArmorStand carrier, UUID display) {
-        javaDisplays.remove(display);
+    void remove(ArmorStand carrier) {
         if (carrier == null) return;
-        states.remove(carrier.getUniqueId());
-        carriers.remove(carrier.getUniqueId());
-        carrier.remove();
+        UUID id = carrier.getUniqueId();
+        State state = states.remove(id);
+        if (state == null) return;
+        javaDisplays.remove(state.display());
+        carriers.remove(id);
+        try {
+            carrier.remove();
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not remove Bedrock carrier " + id, failure);
+        }
     }
 
     @Override public void close() {
         updater = null;
         bedrockPlayer = null;
-        carriers.values().forEach(ArmorStand::remove);
+        carriers.values().forEach(this::remove);
         carriers.clear();
         states.clear();
         javaDisplays.clear();

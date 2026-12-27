@@ -419,6 +419,7 @@ final class TimberAnimation implements AutoCloseable {
                 highestTrunkOffset = offset;
             }
 
+            ArmorStand[] carrier = new ArmorStand[1];
             try {
                 BlockDisplay display = world.spawn(pivot, BlockDisplay.class, d -> {
                     d.setBlock(piece.data());
@@ -430,15 +431,19 @@ final class TimberAnimation implements AutoCloseable {
                     d.setViewRange(1.5f);
                     d.setShadowRadius(0.0f);
                     d.setTransformation(new Transformation(offset, rotIdentity, scaleOne, rotIdentity));
+                    // Register the companion before Paper sends the display spawn to Geyser.
+                    try {
+                        carrier[0] = plugin.bedrockTrees().spawn(pivot, piece.source(), piece.data(), offset, d.getUniqueId());
+                    } catch (RuntimeException e) {
+                        plugin.getLogger().warning("Failed to spawn Bedrock timber carrier: " + e.getMessage());
+                    }
                 });
+                if (!display.isValid()) throw new IllegalStateException("Display spawn was cancelled");
                 DisplayPiece displayed = new DisplayPiece(display, offset, piece);
+                displayed.bedrockCarrier = carrier[0];
                 displayPieces.add(displayed);
-                try {
-                    displayed.bedrockCarrier = plugin.bedrockTrees().spawn(pivot, piece.source(), piece.data(), offset, display.getUniqueId());
-                } catch (RuntimeException e) {
-                    plugin.getLogger().warning("Failed to spawn Bedrock timber carrier: " + e.getMessage());
-                }
             } catch (RuntimeException e) {
+                plugin.bedrockTrees().remove(carrier[0]);
                 plugin.getLogger().warning("Failed to spawn BlockDisplay for timber piece: " + e.getMessage());
                 dropLoot(piece.drops(), piece.source(), player, settings);
             }
@@ -511,8 +516,12 @@ final class TimberAnimation implements AutoCloseable {
             }
 
             dropLoot(dp.piece.drops(), dropLoc, fall.player, fall.settings);
-            dp.display.remove();
-            plugin.bedrockTrees().remove(dp.bedrockCarrier, dp.display.getUniqueId());
+            try {
+                dp.display.remove();
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not remove timber display", failure);
+            }
+            plugin.bedrockTrees().remove(dp.bedrockCarrier);
         }
 
         if (fall.onComplete != null) {
