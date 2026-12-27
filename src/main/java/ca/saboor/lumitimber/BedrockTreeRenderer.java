@@ -38,7 +38,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private volatile Predicate<UUID> bedrockPlayer;
     private volatile Set<String> supported = Set.of();
     private boolean viewerLookupFailed;
-    private long nextFrameWarning;
+    private long nextViewerWarning;
     private UUID viewerWorld;
     private long viewerTick = Long.MIN_VALUE;
     private final Set<UUID> viewers = new java.util.HashSet<>();
@@ -50,7 +50,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
 
     void install(BiConsumer<UUID, float[]> updater, Predicate<UUID> bedrockPlayer, Set<String> supported) {
         viewerTick = Long.MIN_VALUE;
-        nextFrameWarning = 0;
+        nextViewerWarning = 0;
         this.supported = Set.copyOf(supported);
         this.bedrockPlayer = bedrockPlayer;
         this.updater = updater;
@@ -121,7 +121,14 @@ final class BedrockTreeRenderer implements AutoCloseable {
                 remove(carrier);
                 return null;
             }
-            for (Player player : pivot.getWorld().getPlayers()) show(player, carrier);
+            boolean visible = false;
+            for (Player player : pivot.getWorld().getPlayers()) {
+                if (viewers.contains(player.getUniqueId())) visible |= show(player, carrier);
+            }
+            if (!visible) {
+                remove(carrier);
+                return null;
+            }
             return carrier;
         } catch (RuntimeException exception) {
             remove(carrier);
@@ -137,9 +144,22 @@ final class BedrockTreeRenderer implements AutoCloseable {
         carriers.values().forEach(carrier -> show(player, carrier));
     }
 
-    private void show(Player player, ArmorStand carrier) {
-        if (viewers.contains(player.getUniqueId()) && player.getWorld().equals(carrier.getWorld())) {
+    private boolean show(Player player, ArmorStand carrier) {
+        if (!player.getWorld().equals(carrier.getWorld())) return false;
+        try {
             player.showEntity(plugin, carrier);
+            return true;
+        } catch (RuntimeException failure) {
+            warnViewer("Could not show Bedrock tree carrier", failure);
+            return false;
+        }
+    }
+
+    private void warnViewer(String message, RuntimeException failure) {
+        long now = System.currentTimeMillis();
+        if (now >= nextViewerWarning) {
+            nextViewerWarning = now + 30_000;
+            plugin.getLogger().warning(message + ": " + failure);
         }
     }
 
@@ -245,11 +265,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
                 callback.accept(carrier.getUniqueId(), frame(rotation, old.tint()));
             } catch (RuntimeException exception) {
                 // A later frame carries the full rotation and tint and can recover on its own.
-                long now = System.currentTimeMillis();
-                if (now >= nextFrameWarning) {
-                    nextFrameWarning = now + 30_000;
-                    plugin.getLogger().warning("Could not send Bedrock tree frame, will retry: " + exception);
-                }
+                warnViewer("Could not send Bedrock tree frame, will retry", exception);
             }
         }
     }

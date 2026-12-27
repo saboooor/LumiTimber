@@ -82,13 +82,30 @@ class BedrockCarrierTest {
     }
 
     @Test
+    void oneDisconnectedViewerCannotRollBackAHealthyPlayersCarrier() {
+        Player ready = world.getPlayers().getFirst();
+        Player disconnected = mock(Player.class);
+        when(disconnected.getWorld()).thenReturn(world);
+        when(disconnected.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(world.getPlayers()).thenReturn(List.of(disconnected, ready));
+        when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
+        doThrow(new IllegalStateException("Disconnected")).when(disconnected).showEntity(plugin, carrier);
+        assertSame(carrier, spawn());
+        verify(ready).showEntity(plugin, carrier);
+        assertTrue(renderer.isJavaDisplay(displayId));
+        renderer.close();
+        assertRemoved();
+    }
+
+    @Test
     void rollsBackViewerSetupFailure() {
         Player player = mock(Player.class);
         when(player.getWorld()).thenReturn(world);
         when(world.getPlayers()).thenReturn(List.of(player));
         when(carrier.spawnAt(any(), eq(SpawnReason.CUSTOM))).thenReturn(true);
         doThrow(new IllegalStateException("Disconnected")).when(player).showEntity(plugin, carrier);
-        assertThrows(IllegalStateException.class, this::spawn);
+        assertNull(spawn());
+        verify(player).showEntity(plugin, carrier);
         assertRemoved();
     }
 
