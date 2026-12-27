@@ -27,15 +27,15 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.test { useJUnitPlatform() }
 
 tasks.processResources {
-    inputs.property("version", project.version)
-    filesMatching("plugin.yml") { expand("version" to project.version) }
+    val pluginVersion = project.version.toString()
+    inputs.property("version", pluginVersion)
+    filesMatching("plugin.yml") { expand("version" to pluginVersion) }
 }
 
 tasks.jar {
+    val stagedJar = layout.projectDirectory.dir("target").file(archiveFileName)
+    outputs.file(stagedJar)
     doLast {
-        copy {
-            from(archiveFile)
-            into(layout.projectDirectory.dir("target"))
-        }
+        archiveFile.get().asFile.copyTo(stagedJar.get().asFile, overwrite = true)
     }
 }
