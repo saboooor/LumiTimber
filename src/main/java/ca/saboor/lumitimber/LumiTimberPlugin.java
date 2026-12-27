@@ -459,6 +459,11 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         animation.clean(event.getChunk());
     }
 
+    @EventHandler
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        animation.clean(event.getEntities());
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String action = args.length == 0 ? "toggle" : args[0].toLowerCase(Locale.ROOT);

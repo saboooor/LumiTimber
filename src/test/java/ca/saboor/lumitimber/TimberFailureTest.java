@@ -1,5 +1,6 @@
 package ca.saboor.lumitimber;
 
+import org.bukkit.Chunk;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
@@ -7,10 +8,14 @@ import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Leaves;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
@@ -173,6 +178,39 @@ class TimberFailureTest {
         verify(world).dropItemNaturally(any(Location.class), eq(item));
         verify(first).remove();
         verify(done).run();
+    }
+
+    @Test
+    void cleanupDoesNotLoadEntitiesOrReadUnrelatedMobData() {
+        var chunk = mock(Chunk.class);
+        animation.clean(chunk);
+        verify(chunk, never()).getEntities();
+        var mob = mock(Entity.class);
+        when(chunk.isEntitiesLoaded()).thenReturn(true);
+        when(chunk.getEntities()).thenReturn(new Entity[]{mob});
+        animation.clean(chunk);
+        verifyNoInteractions(mob);
+    }
+
+    @Test
+    void loadedEntityCleanupPreservesLiveCarriersAndSurvivesRemovalFailure() {
+        play(done, mock(ItemStack.class));
+        var live = mock(ArmorStand.class);
+        var stale = mock(ArmorStand.class);
+        when(live.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(stale.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(plugin.bedrockTrees().owns(live.getUniqueId())).thenReturn(true);
+        var tags = mock(PersistentDataContainer.class);
+        when(tags.has(any(), eq(PersistentDataType.BYTE))).thenReturn(true);
+        for (Entity entity : List.of(first, second, live, stale)) {
+            when(entity.getPersistentDataContainer()).thenReturn(tags);
+        }
+        doThrow(new IllegalStateException("removed")).when(second).remove();
+        animation.clean(List.of(first, second, live, stale));
+        verify(first, never()).remove();
+        verify(live, never()).remove();
+        verify(second).remove();
+        verify(stale).remove();
     }
 
     @Test

@@ -643,24 +643,31 @@ final class TimberAnimation implements AutoCloseable {
     }
 
     void clean(Chunk chunk) {
-        for (Entity entity : chunk.getEntities()) {
-            if (owns(entity)) {
-                if (plugin.bedrockTrees().owns(entity.getUniqueId())) continue;
-                boolean isActive = false;
-                for (ActiveTreeFall fall : active.values()) {
-                    for (DisplayPiece dp : fall.pieces) {
-                        if (dp.display.getUniqueId().equals(entity.getUniqueId())) {
-                            isActive = true;
-                            break;
-                        }
-                    }
-                    if (isActive) break;
-                }
-                if (!isActive) {
-                    entity.remove();
-                }
+        // getEntities can force entity data to load. The later EntitiesLoadEvent
+        // supplies that list directly when it becomes available.
+        if (chunk.isEntitiesLoaded()) clean(Arrays.asList(chunk.getEntities()));
+    }
+
+    void clean(Iterable<Entity> entities) {
+        for (Entity entity : entities) {
+            if (!(entity instanceof BlockDisplay || entity instanceof ArmorStand) || !owns(entity)) continue;
+            UUID id = entity.getUniqueId();
+            if (entity instanceof ArmorStand ? plugin.bedrockTrees().owns(id) : activeDisplay(id)) continue;
+            try {
+                entity.remove();
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(Level.WARNING, "Could not remove stale timber entity " + id, failure);
             }
         }
+    }
+
+    private boolean activeDisplay(UUID id) {
+        for (ActiveTreeFall fall : active.values()) {
+            for (DisplayPiece piece : fall.pieces) {
+                if (piece.display.getUniqueId().equals(id)) return true;
+            }
+        }
+        return false;
     }
 
     @Override
