@@ -333,7 +333,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
         TreeDetector.Access access = access(world);
 
-        TreeDetector.Tree targetTree = detector.detect(
+        TreeDetector.Tree targetTree = detector.detectDomino(
                 access,
                 new TreeDetector.Pos(struckBlock.getX(), struckBlock.getY(), struckBlock.getZ()),
                 settings.trees(),

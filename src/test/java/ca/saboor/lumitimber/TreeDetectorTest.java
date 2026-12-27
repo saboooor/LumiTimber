@@ -190,6 +190,44 @@ class TreeDetectorTest {
         assertFalse(result.logs().contains(new TreeDetector.Pos(4, 68, 0)));
     }
 
+    private MockWorld tallOak() {
+        MockWorld world = new MockWorld();
+        for (int y = 64; y <= 72; y++) world.set(0, y, 0, "OAK_LOG");
+        for (int z = 1; z <= 5; z++) world.set(0, 72, z, "OAK_LEAVES");
+        return world;
+    }
+
+    @Test
+    void highDominoStrikeFindsRootWhilePlayerCutLeavesStump() {
+        MockWorld world = tallOak();
+        var contact = new TreeDetector.Pos(0, 70, 0);
+        var hit = detector.detectDomino(world, contact, definitions, defaultOptions);
+        assertNotNull(hit);
+        assertEquals(9, hit.logs().size());
+        assertTrue(hit.logs().contains(new TreeDetector.Pos(0, 64, 0)));
+        assertEquals(3, detector.detect(world, contact, definitions, defaultOptions).logs().size());
+    }
+
+    @Test
+    void highDominoStrikeCannotBypassLogBudget() {
+        var options = new TreeDetector.Options(5, 5, true, true, false, Set.of("DIRT"));
+        assertNull(detector.detectDomino(tallOak(), new TreeDetector.Pos(0, 70, 0), definitions, options));
+        assertNull(detector.detectDomino(tallOak(), new TreeDetector.Pos(0, 67, 0), definitions, options));
+    }
+
+    @Test
+    void dominoDescentStopsAtPlacedAndUnrelatedLogs() {
+        for (boolean placed : new boolean[]{true, false}) {
+            MockWorld world = tallOak();
+            if (placed) world.setPlaced(0, 66, 0, true);
+            else world.set(0, 66, 0, "BIRCH_LOG");
+            var hit = detector.detectDomino(world, new TreeDetector.Pos(0, 70, 0), definitions, defaultOptions);
+            assertNotNull(hit);
+            assertEquals(6, hit.logs().size());
+            assertTrue(hit.logs().stream().allMatch(p -> p.y() > 66));
+        }
+    }
+
     @Test
     void detectsPoplarTree() {
         List<TreeDetector.Definition> treeDefs = List.of(
