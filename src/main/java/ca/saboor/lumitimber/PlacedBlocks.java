@@ -2,11 +2,12 @@ package ca.saboor.lumitimber;
 
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.PistonMoveReaction;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
-import java.util.Arrays;
-import java.util.TreeSet;
+import java.util.*;
 
 /**
  * Persists player-placed tree blocks directly in Paper Chunk PDC (PersistentDataContainer).
@@ -18,6 +19,26 @@ final class PlacedBlocks {
 
     PlacedBlocks(Plugin plugin) {
         this.key = new NamespacedKey(plugin, "placed_blocks");
+    }
+
+    void move(List<Block> affected, BlockFace direction) {
+        // Snapshot the whole chain before writing. A destination may itself be a
+        // source, and the next tick can still expose a moving-piston block.
+        Set<Block> sources = new HashSet<>();
+        Set<Block> targets = new HashSet<>();
+        for (Block source : affected) {
+            if (!contains(source)) continue;
+            sources.add(source);
+            if (source.getPistonMoveReaction() != PistonMoveReaction.BREAK) {
+                targets.add(source.getRelative(direction));
+            }
+        }
+        for (Block source : sources) {
+            if (!targets.contains(source)) set(source, false);
+        }
+        for (Block target : targets) {
+            if (!sources.contains(target)) set(target, true);
+        }
     }
 
     private int position(Block b) {
