@@ -197,6 +197,20 @@ python bedrock-prototype/tools/validate_pack.py
 gradle test assemble
 ```
 
+To run the optional Molang tests from the repository root with Node.js and npm, use
+
+```sh
+npm --prefix bedrock-prototype/tools/molang ci --ignore-scripts
+npm --prefix bedrock-prototype/tools/molang test
+```
+
+These execute the checked-in animation and render-controller expressions
+against every palette biome, missing or delayed property data, and fall and
+bounce rotations at several frame rates. To check a built pack, point
+`LUMITIMBER_PACK` at the directory containing its extracted `manifest.json`.
+The interpreter runs outside Minecraft and cannot confirm client rendering.
+Node.js is optional for the Gradle build.
+
 The validator checks JSON, identifiers, geometry, animation bone references,
 render-controller references, overlay material/strength/fallbacks, and catalog alignment.
 It rejects render-controller property queries in the production foliage path,

@@ -1,0 +1,10 @@
+{
+  "name": "lumitimber-pack-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test pack.test.cjs"
+  },
+  "devDependencies": {
+    "molang": "2.0.1"
+  }
+}
