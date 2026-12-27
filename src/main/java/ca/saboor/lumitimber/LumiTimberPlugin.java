@@ -30,6 +30,7 @@ import java.util.logging.Level;
 
 public final class LumiTimberPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
 
+    private static final List<String> PLAYER_ACTIONS = List.of("toggle", "on", "off", "status");
     private final TreeDetector detector = new TreeDetector();
     private Settings settings;
     private Map<String, List<TreeDetector.Definition>> treesByLog;
@@ -531,7 +532,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             return true;
         }
 
-        if (action.equals("toggle") || action.equals("status")) {
+        if (args.length <= 1 && PLAYER_ACTIONS.contains(action)) {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(Component.text("Run this command as a player.", NamedTextColor.RED));
                 return true;
@@ -545,17 +546,17 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             boolean currentlyDisabled = pdc.has(toggleKey);
             if (action.equals("status")) {
                 sendStatus(player, currentlyDisabled);
-            } else if (currentlyDisabled) {
-                pdc.remove(toggleKey);
+            } else if (action.equals("on") || (action.equals("toggle") && currentlyDisabled)) {
+                if (currentlyDisabled) pdc.remove(toggleKey);
                 player.sendMessage(Component.text("Tree felling enabled.", NamedTextColor.GREEN));
             } else {
-                pdc.set(toggleKey, PersistentDataType.BYTE, (byte) 1);
+                if (!currentlyDisabled) pdc.set(toggleKey, PersistentDataType.BYTE, (byte) 1);
                 player.sendMessage(Component.text("Tree felling disabled.", NamedTextColor.YELLOW));
             }
             return true;
         }
 
-        sender.sendMessage(Component.text("Usage: /" + label + " [toggle|status|reload|bedrockstatus|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
+        sender.sendMessage(Component.text("Use /" + label + " [toggle|on|off|status|reload|bedrockstatus|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
         return true;
     }
 
@@ -572,8 +573,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (args.length != 1) return List.of();
         List<String> options = new ArrayList<>();
         if (sender instanceof Player && sender.hasPermission("lumitimber.chop")) {
-            options.add("toggle");
-            options.add("status");
+            options.addAll(PLAYER_ACTIONS);
         }
         if (sender.hasPermission("lumitimber.reload")) {
             options.add("reload");

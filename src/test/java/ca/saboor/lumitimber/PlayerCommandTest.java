@@ -112,6 +112,29 @@ class PlayerCommandTest {
     }
 
     @Test
+    void explicitChoicesCanBeRepeatedWithoutFlippingTheSetting() {
+        assertEquals(List.of("on", "off"), plugin.onTabComplete(player, null, "timber", new String[]{"O"}));
+        assertTrue(run(player, "ON").contains("enabled"));
+        verify(data, never()).remove(disabled);
+        assertTrue(run(player, "off").contains("disabled"));
+        when(data.has(disabled)).thenReturn(true);
+        assertTrue(run(player, "off").contains("disabled"));
+        verify(data).set(disabled, PersistentDataType.BYTE, (byte) 1);
+        assertTrue(run(player, "on").contains("enabled"));
+        verify(data).remove(disabled);
+    }
+
+    @Test
+    void malformedOrUnauthorizedChoicesLeaveDataAlone() {
+        assertTrue(run(player, "off", "somebody").contains("Use /timber"));
+        assertTrue(run(player, "toggle", "on").contains("Use /timber"));
+        when(player.hasPermission("lumitimber.chop")).thenReturn(false);
+        assertTrue(run(player, "on").contains("permission"));
+        assertTrue(plugin.onTabComplete(player, null, "timber", new String[]{"o"}).isEmpty());
+        verifyNoInteractions(data);
+    }
+
+    @Test
     void noArgumentsStillToggleThePreference() {
         assertTrue(run(player).contains("disabled"));
         verify(data).set(disabled, PersistentDataType.BYTE, (byte) 1);
