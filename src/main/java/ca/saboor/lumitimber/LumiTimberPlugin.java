@@ -209,6 +209,14 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         placed.move(event.getBlocks(), event.getDirection());
     }
 
+    private boolean canFell(Player player, World world) {
+        return player != null && player.hasPermission("lumitimber.chop")
+                && player.isOnline() && !player.isDead() && player.getWorld() == world
+                && player.getGameMode() == GameMode.SURVIVAL
+                && !settings.disabledWorlds().contains(world.getName())
+                && !player.getPersistentDataContainer().has(toggleKey);
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChop(BlockBreakEvent event) {
         if (protection.probing()) return;
@@ -225,10 +233,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (candidates == null) return;
 
         Player player = event.getPlayer();
-        if (!player.hasPermission("lumitimber.chop")) return;
-        if (player.getGameMode() != GameMode.SURVIVAL) return;
-        if (settings.disabledWorlds().contains(initial.getWorld().getName())) return;
-        if (player.getPersistentDataContainer().has(toggleKey)) return;
+        World world = initial.getWorld();
+        if (!canFell(player, world)) return;
 
         // Check topple mode (sneaking requirements)
         Settings.ToppleMode mode = settings.toppleMode();
@@ -242,7 +248,6 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
         if (cooldownRemaining(player) > 0) return;
 
-        World world = initial.getWorld();
         TreeDetector.Access access = access(world);
 
         // Detect tree
@@ -259,10 +264,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
         // Take over the original break even if an external listener invalidates the snapshot.
         event.setCancelled(true);
-        var harvest = protection.check(snapshots, player, event);
-        if (harvest == null) return;
-        if (!player.isOnline() || player.getWorld() != world || player.getGameMode() != GameMode.SURVIVAL
-                || !held.stillHeld(inventory)) return;
+        var harvest = checkHarvest(snapshots, world, player, event);
+        if (harvest == null || !held.stillHeld(inventory)) return;
 
         // Record cooldown timestamp
         player.getPersistentDataContainer().set(lastChopKey, PersistentDataType.LONG, System.currentTimeMillis());
@@ -274,6 +277,15 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     private static TreeDetector.Pos position(Block block) {
         return new TreeDetector.Pos(block.getX(), block.getY(), block.getZ());
+    }
+
+    private TreeProtection.Harvest checkHarvest(Map<Block, BlockData> snapshots, World world,
+                                                Player player, BlockBreakEvent original) {
+        // A protection listener can change the player, reload settings or disable us.
+        Settings scanned = settings;
+        var harvest = protection.check(snapshots, player, original);
+        if (harvest == null || !isEnabled() || scanned != settings || !canFell(player, world)) return null;
+        return harvest;
     }
 
     private TreeDetector.Access access(World world) {
@@ -384,7 +396,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     void tryDominoFell(Block struckBlock, Vector impulseDir, Player player, int chainDepth) {
         if (!settings.domino() || chainDepth >= settings.maxDominoChain()) return;
         World world = struckBlock.getWorld();
-        if (settings.disabledWorlds().contains(world.getName())) return;
+        if (!canFell(player, world)) return;
         var candidates = treesByLog.get(struckBlock.getType().name());
         if (candidates == null) return;
 
@@ -405,8 +417,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         Map<Block, BlockData> snapshots = snapshot(world, access, targetTree);
 
         // A domino impact has no original break event, so check every block.
-        var harvest = player == null ? new TreeProtection.Harvest(snapshots, Set.of())
-                : protection.check(snapshots, player, null);
+        var harvest = checkHarvest(snapshots, world, player, null);
         if (harvest == null) return;
 
         // Sound cue for domino collision crack
