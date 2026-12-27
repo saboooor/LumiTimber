@@ -554,7 +554,8 @@ final class TimberAnimation implements AutoCloseable {
                 int x = landing.getBlockX(), z = landing.getBlockZ();
                 try {
                     if (world.isChunkLoaded(x >> 4, z >> 4)) {
-                        landing.setY(Math.max(landing.getY(), world.getHighestBlockYAt(x, z) + 0.2));
+                        // The height map returns the occupied block, so its top face is one block higher.
+                        landing.setY(Math.max(landing.getY(), world.getHighestBlockYAt(x, z) + 1.0));
                         dropLoc = landing;
                     }
                 } catch (RuntimeException failure) {

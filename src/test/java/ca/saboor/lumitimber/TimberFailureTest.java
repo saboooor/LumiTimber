@@ -349,6 +349,17 @@ class TimberFailureTest {
     }
 
     @Test
+    void realisticLootLandsAboveTheHighestOccupiedBlock() {
+        when(settings.realisticDrops()).thenReturn(true);
+        when(world.getHighestBlockYAt(anyInt(), anyInt())).thenReturn(70);
+        var loot = mock(ItemStack.class);
+        play(done, loot);
+        advance(20);
+        verify(world).dropItemNaturally(argThat(loc -> loc.getBlockY() == 71), eq(loot));
+        verify(done).run();
+    }
+
+    @Test
     void unavailableTerrainFallsBackToTheStump() {
         when(settings.realisticDrops()).thenReturn(true);
         when(world.getHighestBlockYAt(anyInt(), anyInt())).thenThrow(new IllegalStateException("height"));
