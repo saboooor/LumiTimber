@@ -98,7 +98,8 @@ class ReplantingTest {
         var extra = stack(SAPLING, 5);
         var a = piece(other, stack(SAPLING, 2));
         var b = piece(extra);
-        assertTrue(Replanting.consume(List.of(a, b), SAPLING, 4));
+        assertTrue(Replanting.plant(List.copyOf(base.values()), List.of(a, b), SAPLING, false));
+        for (Block site : base.values()) verify(site).setType(SAPLING, true);
         assertEquals(List.of(other), a.drops());
         assertEquals(List.of(extra), b.drops());
         verify(extra).setAmount(3);
@@ -110,10 +111,32 @@ class ReplantingTest {
         var a = stack(SAPLING, 1);
         var b = stack(SAPLING, 2);
         var piece = piece(a, b);
-        assertFalse(Replanting.consume(List.of(piece), SAPLING, 4));
+        assertFalse(Replanting.plant(List.copyOf(base.values()), List.of(piece), SAPLING, false));
+        for (Block site : base.values()) verify(site, never()).setType(any(), anyBoolean());
         assertEquals(List.of(a, b), piece.drops());
         verify(b, never()).setAmount(anyInt());
-        assertTrue(Replanting.consume(List.of(piece), SAPLING, 1));
+        assertTrue(Replanting.plant(List.of(base.get(CORNER)), List.of(piece), SAPLING, false));
         assertEquals(List.of(b), piece.drops());
+    }
+
+    @Test
+    void partialPlacementChargesOnlyForSuccessfulSites() {
+        var sites = List.copyOf(base.values());
+        var stack = stack(SAPLING, 4);
+        var piece = piece(stack);
+        doThrow(new IllegalStateException("update")).when(sites.get(1)).setType(SAPLING, true);
+        assertThrows(IllegalStateException.class, () -> Replanting.plant(sites, List.of(piece), SAPLING, false));
+        verify(sites.getFirst()).setType(SAPLING, true);
+        verify(stack).setAmount(3);
+        assertEquals(List.of(stack), piece.drops());
+        verify(sites.get(2), never()).setType(any(), anyBoolean());
+    }
+
+    @Test
+    void freePlantingNeverInspectsOrConsumesDrops() {
+        var stack = mock(ItemStack.class);
+        assertTrue(Replanting.plant(List.copyOf(base.values()), List.of(piece(stack)), SAPLING, true));
+        verifyNoInteractions(stack);
+        for (Block site : base.values()) verify(site).setType(SAPLING, true);
     }
 }

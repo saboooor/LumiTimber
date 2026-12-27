@@ -45,17 +45,33 @@ final class Replanting {
         return logs.containsAll(square) ? square : List.of(cut);
     }
 
-    /** Check the whole cost before changing any stack, even when drops span several pieces. */
-    static boolean consume(List<TimberAnimation.Piece> pieces, Material sapling, int needed) {
+    static boolean plant(List<Block> sites, List<TimberAnimation.Piece> pieces, Material sapling, boolean free) {
+        if (sites.isEmpty() || (!free && !canAfford(pieces, sapling, sites.size()))) return false;
+        int planted = 0;
+        try {
+            for (Block site : sites) {
+                site.setType(sapling, true);
+                planted++;
+            }
+        } finally {
+            // A failed block update should not consume the remaining saplings.
+            if (!free && planted > 0) consume(pieces, sapling, planted);
+        }
+        return true;
+    }
+
+    private static boolean canAfford(List<TimberAnimation.Piece> pieces, Material sapling, int needed) {
         int available = 0;
         for (var piece : pieces) {
             for (ItemStack drop : piece.drops()) {
                 if (drop.getType() == sapling) available += drop.getAmount();
+                if (available >= needed) return true;
             }
-            if (available >= needed) break;
         }
-        if (available < needed) return false;
+        return false;
+    }
 
+    private static void consume(List<TimberAnimation.Piece> pieces, Material sapling, int needed) {
         for (var piece : pieces) {
             for (Iterator<ItemStack> it = piece.drops().iterator(); it.hasNext();) {
                 ItemStack drop = it.next();
@@ -64,9 +80,8 @@ final class Replanting {
                 if (amount <= needed) it.remove();
                 else drop.setAmount(amount - needed);
                 needed -= Math.min(amount, needed);
-                if (needed == 0) return true;
+                if (needed == 0) return;
             }
         }
-        return false;
     }
 }
