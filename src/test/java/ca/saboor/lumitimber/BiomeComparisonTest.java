@@ -26,6 +26,7 @@ class BiomeComparisonTest {
     private final LumiTimberPlugin plugin = mock(LumiTimberPlugin.class);
     private final BedrockTintDiagnostic diagnostic = new BedrockTintDiagnostic(plugin);
     private final Player player = mock(Player.class);
+    private final World world = mock(World.class); // Location only holds a weak reference.
     private final List<ArmorStand> stands = new ArrayList<>();
     private boolean valid = true;
 
@@ -34,7 +35,6 @@ class BiomeComparisonTest {
         var renderer = mock(BedrockTreeRenderer.class);
         var server = mock(Server.class);
         var scheduler = mock(BukkitScheduler.class);
-        var world = mock(World.class);
         when(plugin.bedrockTrees()).thenReturn(renderer);
         when(plugin.getServer()).thenReturn(server);
         when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
