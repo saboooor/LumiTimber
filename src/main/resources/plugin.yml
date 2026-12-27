@@ -7,11 +7,14 @@ author: saboor
 commands:
   timber:
     description: Check or toggle tree felling and manage LumiTimber
-    usage: /timber [toggle|on|off|status|reload|bedrockstatus|bedrocktest|bedrocktinttest]
+    usage: /timber [toggle|on|off|status|inspect|reload|bedrockstatus|bedrocktest|bedrocktinttest]
     aliases: [lumitimber]
 permissions:
   lumitimber.chop:
     default: true
+  lumitimber.inspect:
+    description: Inspect tree detection without chopping
+    default: op
   lumitimber.reload:
     default: op
   lumitimber.bedrocktest:

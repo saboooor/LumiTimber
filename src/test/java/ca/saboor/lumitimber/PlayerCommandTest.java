@@ -112,6 +112,20 @@ class PlayerCommandTest {
     }
 
     @Test
+    void inspectionNeedsItsOwnPermissionAndAPlayer() {
+        assertTrue(plugin.onTabComplete(player, null, "timber", new String[]{"ins"}).isEmpty());
+        assertTrue(run(player, "inspect").contains("permission"));
+        verify(player, never()).getTargetBlockExact(anyInt());
+        var console = mock(CommandSender.class);
+        when(console.hasPermission("lumitimber.inspect")).thenReturn(true);
+        assertTrue(run(console, "inspect").contains("as a player"));
+        when(player.hasPermission("lumitimber.inspect")).thenReturn(true);
+        assertEquals(List.of("inspect"), plugin.onTabComplete(player, null, "timber", new String[]{"ins"}));
+        assertTrue(run(player, "inspect").contains("configured log"));
+        verifyNoInteractions(data);
+    }
+
+    @Test
     void explicitChoicesCanBeRepeatedWithoutFlippingTheSetting() {
         assertEquals(List.of("on", "off"), plugin.onTabComplete(player, null, "timber", new String[]{"O"}));
         assertTrue(run(player, "ON").contains("enabled"));

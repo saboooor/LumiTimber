@@ -31,7 +31,7 @@ import java.util.logging.Level;
 public final class LumiTimberPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
 
     private static final List<String> PLAYER_ACTIONS = List.of("toggle", "on", "off", "status");
-    private final TreeDetector detector = new TreeDetector();
+    private static final TreeDetector DETECTOR = new TreeDetector();
     private Settings settings;
     private Map<String, List<TreeDetector.Definition>> treesByLog;
     private Set<String> leafMaterials;
@@ -246,12 +246,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         TreeDetector.Access access = access(world);
 
         // Detect tree
-        TreeDetector.Tree tree = detector.detect(
-                access,
-                new TreeDetector.Pos(initial.getX(), initial.getY(), initial.getZ()),
-                candidates,
-                settings.detection()
-        );
+        TreeDetector.Tree tree = DETECTOR.detect(access, position(initial), candidates, settings.detection());
         if (tree == null) return;
 
         if (settings.protectTool() && protectTool(event, tool, damageCost(tree.logs().size()))) {
@@ -275,6 +270,10 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         // Fell the tree and initiate falling animation
         Vector initialFallDir = TimberAnimation.awayFrom(initial.getLocation(), player.getLocation());
         fellTree(initial, tree, harvest, held, player, initialFallDir, 0);
+    }
+
+    private static TreeDetector.Pos position(Block block) {
+        return new TreeDetector.Pos(block.getX(), block.getY(), block.getZ());
     }
 
     private TreeDetector.Access access(World world) {
@@ -334,7 +333,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         List<TimberAnimation.Piece> pieces = new ArrayList<>(snapshots.size());
         for (var entry : snapshots.entrySet()) {
             Block b = entry.getKey();
-            boolean isLog = tree.logs().contains(new TreeDetector.Pos(b.getX(), b.getY(), b.getZ()));
+            boolean isLog = tree.logs().contains(position(b));
             List<ItemStack> drops = List.of();
             if ((isLog || settings.leafDrops()) && !harvest.suppressedDrops().contains(b)) {
                 var loot = tool != null ? b.getDrops(tool.item(), player) : b.getDrops();
@@ -391,12 +390,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
         TreeDetector.Access access = access(world);
 
-        TreeDetector.Tree targetTree = detector.detectDomino(
-                access,
-                new TreeDetector.Pos(struckBlock.getX(), struckBlock.getY(), struckBlock.getZ()),
-                candidates,
-                settings.detection()
-        );
+        TreeDetector.Tree targetTree = DETECTOR.detectDomino(access, position(struckBlock), candidates, settings.detection());
         if (targetTree == null || targetTree.logs().isEmpty()) return;
 
         // Find the lowest log block of the tree as the natural hinge base
@@ -462,6 +456,45 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         animation.clean(event.getEntities());
     }
 
+    private void inspect(Player player) {
+        Block cut = player.getTargetBlockExact(6);
+        var candidates = cut == null ? null : treesByLog.get(cut.getType().name());
+        if (candidates == null) {
+            player.sendMessage(Component.text("Look at a configured log within six blocks.", NamedTextColor.YELLOW));
+            return;
+        }
+        var access = access(cut.getWorld());
+        var start = position(cut);
+        if (!access.available(start)) {
+            player.sendMessage(Component.text("The target is outside the loaded area.", NamedTextColor.YELLOW));
+            return;
+        }
+        if (access.placed(start)) {
+            player.sendMessage(Component.text("This block is marked as player-placed.", NamedTextColor.YELLOW));
+            return;
+        }
+
+        var options = settings.detection();
+        var tree = DETECTOR.detect(access, start, candidates, options);
+        if (tree == null) {
+            player.sendMessage(Component.text("No matching tree at this cut. Maximum logs " + options.maxLogs()
+                    + " | Minimum natural leaves " + options.minLeaves() + "."
+                    + (options.requireCutBase() ? " Check for other supported base logs." : ""), NamedTextColor.YELLOW));
+            return;
+        }
+        int logs = tree.logs().size();
+        int canopy = tree.leaves().size();
+        int blocks = TreeAttachments.blocks(access, tree, options.destroyLeaves()).size();
+        int free = Math.max(0, settings.maxEntities() - animation.totalActiveBlocks());
+        String motion = settings.animated()
+                ? (blocks <= free ? "Animation fits" : "Too few free display slots") + " (" + free + " free)"
+                : "Animation disabled";
+        player.sendMessage(Component.text(tree.definition().name() + " | Logs " + logs + " | Canopy " + canopy
+                + " | Attachments " + (blocks - logs - canopy) + " | Total blocks " + blocks, NamedTextColor.GREEN));
+        player.sendMessage(Component.text("Base tool cost " + damageCost(logs) + " | " + motion
+                + ". Player and protection checks run when chopping."));
+    }
+
     private void sendStatus(Player player, boolean disabled) {
         String world = player.getWorld().getName();
         boolean blocked = settings.disabledWorlds().contains(world);
@@ -482,6 +515,17 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String action = args.length == 0 ? "toggle" : args[0].toLowerCase(Locale.ROOT);
+
+        if (args.length == 1 && action.equals("inspect")) {
+            if (!sender.hasPermission("lumitimber.inspect")) {
+                sender.sendMessage(Component.text("You do not have permission to inspect trees.", NamedTextColor.RED));
+            } else if (sender instanceof Player player) {
+                inspect(player);
+            } else {
+                sender.sendMessage(Component.text("Run this command as a player.", NamedTextColor.RED));
+            }
+            return true;
+        }
 
         if (action.equals("bedrockstatus")) {
             if (sender.hasPermission("lumitimber.bedrocktest")) {
@@ -556,7 +600,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             return true;
         }
 
-        sender.sendMessage(Component.text("Use /" + label + " [toggle|on|off|status|reload|bedrockstatus|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
+        sender.sendMessage(Component.text("Use /" + label + " [toggle|on|off|status|inspect|reload|bedrockstatus|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
         return true;
     }
 
@@ -575,6 +619,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (sender instanceof Player && sender.hasPermission("lumitimber.chop")) {
             options.addAll(PLAYER_ACTIONS);
         }
+        if (sender instanceof Player && sender.hasPermission("lumitimber.inspect")) options.add("inspect");
         if (sender.hasPermission("lumitimber.reload")) {
             options.add("reload");
         }
