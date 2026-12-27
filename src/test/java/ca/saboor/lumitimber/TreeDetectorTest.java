@@ -229,6 +229,38 @@ class TreeDetectorTest {
     }
 
     @Test
+    void sharedOakLogsDoNotGiveAzaleasOakBranchAndLeafRadii() {
+        var azalea = new TreeDetector.Definition("azalea", Set.of("OAK_LOG"), Set.of("AZALEA_LEAVES"),
+                "AZALEA", 3, 4, false);
+        var shared = List.of(definitions.getFirst(), azalea);
+        var world = new MockWorld();
+        for (int y = 64; y <= 68; y++) world.set(0, y, 0, "OAK_LOG");
+        for (int x = 1; x <= 4; x++) world.set(x, 68, 0, "OAK_LOG");
+        for (int z = 1; z <= 6; z++) world.set(0, 68, z, "AZALEA_LEAVES");
+        world.set(-1, 68, 0, "AZALEA_LEAVES");
+        var cut = new TreeDetector.Pos(0, 64, 0);
+        var tree = detector.detect(world, cut, shared, defaultOptions);
+        assertNotNull(tree);
+        assertEquals(azalea, tree.definition());
+        assertEquals(8, tree.logs().size());
+        assertEquals(5, tree.leaves().size());
+        assertFalse(tree.logs().contains(new TreeDetector.Pos(4, 68, 0)));
+        assertFalse(tree.leaves().contains(new TreeDetector.Pos(0, 68, 5)));
+        assertEquals(tree, detector.detectDomino(world, cut.add(0, 3, 0), shared, defaultOptions));
+    }
+
+    @Test
+    void sharedLogsCannotEnableDiagonalLeavesForAnotherDefinition() {
+        var diagonal = new TreeDetector.Definition("diagonal", Set.of("OAK_LOG"), Set.of("OTHER_LEAVES"),
+                "OTHER", 6, 6, true);
+        var world = new MockWorld();
+        world.set(0, 64, 0, "OAK_LOG");
+        for (int z = 1; z <= 5; z++) world.set(1, 64, z, "OAK_LEAVES");
+        assertNull(detector.detect(world, new TreeDetector.Pos(0, 64, 0),
+                List.of(definitions.getFirst(), diagonal), defaultOptions));
+    }
+
+    @Test
     void detectsPoplarTree() {
         List<TreeDetector.Definition> treeDefs = List.of(
                 new TreeDetector.Definition(

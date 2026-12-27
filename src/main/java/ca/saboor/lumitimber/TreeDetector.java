@@ -93,46 +93,43 @@ public final class TreeDetector {
         return result.toArray(int[][]::new);
     }
 
-    private static boolean matches(Access world, Pos p, List<Definition> defs, boolean isLog) {
-        if (!world.available(p)) return false;
-        String material = world.material(p);
-        for (Definition d : defs) {
-            if ((isLog ? d.logs : d.leaves).contains(material)) {
-                // Reading placement markers and persistent leaf data costs a chunk lookup.
-                return !world.placed(p);
-            }
-        }
-        return false;
-    }
-
-    private static void narrow(Access world, Pos p, List<Definition> defs, boolean isLog) {
-        String material = world.material(p);
-        defs.removeIf(d -> !(isLog ? d.logs : d.leaves).contains(material));
+    private static boolean matches(Access world, Pos p, Set<String> materials) {
+        // Read placement markers and persistent leaf data only for relevant blocks.
+        return world.available(p) && materials.contains(world.material(p)) && !world.placed(p);
     }
 
     Tree detectDomino(Access world, Pos struck, List<Definition> definitions, Options options) {
-        if (!options.upwards) return detect(world, struck, definitions, options);
-
-        // A collision is not a player cut. Start the ordinary upward search at the
-        // bottom of the struck column, without crossing placed or unrelated logs.
-        List<Definition> matching = new ArrayList<>(definitions);
-        Pos base = struck;
-        if (!matches(world, base, matching, true)) return null;
-        narrow(world, base, matching, true);
-        for (int height = 1; ; height++) {
-            Pos below = base.add(0, -1, 0);
-            if (!matches(world, below, matching, true)) break;
-            if (height >= options.maxLogs) return null;
-            base = below;
-            narrow(world, base, matching, true);
-        }
-        return detect(world, base, matching, options);
+        return detect(world, struck, definitions, options, options.upwards);
     }
 
     public Tree detect(Access world, Pos start, List<Definition> definitions, Options options) {
-        List<Definition> defs = new ArrayList<>(definitions);
-        if (!matches(world, start, defs, true)) return null;
-        narrow(world, start, defs, true);
+        return detect(world, start, definitions, options, false);
+    }
+
+    private Tree detect(Access world, Pos start, List<Definition> definitions, Options options, boolean findBase) {
+        if (!world.available(start)) return null;
+        String material = world.material(start);
+        // Oak and azalea share logs but have different canopies and limits. Try matching
+        // definitions in configuration order, keeping each search within its own rules.
+        for (Definition definition : definitions) {
+            if (!definition.logs.contains(material)) continue;
+            if (world.placed(start)) return null;
+            Tree tree = search(world, start, definition, options, findBase);
+            if (tree != null) return tree;
+        }
+        return null;
+    }
+
+    private Tree search(Access world, Pos start, Definition definition, Options options, boolean findBase) {
+        if (findBase) {
+            // An upward domino search starts at the base of the struck column.
+            for (int height = 1; ; height++) {
+                Pos below = start.add(0, -1, 0);
+                if (!matches(world, below, definition.logs)) break;
+                if (height >= options.maxLogs) return null;
+                start = below;
+            }
+        }
 
         LinkedHashSet<Pos> logs = new LinkedHashSet<>();
         logs.add(start);
@@ -145,15 +142,16 @@ public final class TreeDetector {
             Pos p = start;
             while (true) {
                 p = p.add(0, direction, 0);
-                if (!matches(world, p, defs, true)) break;
+                if (!matches(world, p, definition.logs)) break;
                 if (logs.size() >= options.maxLogs) return null;
                 logs.add(p);
                 trunk.add(p);
-                narrow(world, p, defs, true);
             }
         }
 
         // 2. Search branches branching out from the trunk
+        double radiusSq = definition.branchRadius * definition.branchRadius * (options.upwards ? 1.0 : 1.5);
+        double maxDist = Math.sqrt(radiusSq);
         ArrayDeque<Pos> queue = new ArrayDeque<>(trunk);
         Set<Pos> visited = new HashSet<>(trunk);
         while (!queue.isEmpty()) {
@@ -161,11 +159,7 @@ public final class TreeDetector {
             int[][] deltas = options.upwards ? UP : ALL;
             for (int[] delta : deltas) {
                 Pos next = p.add(delta[0], delta[1], delta[2]);
-                if (!visited.add(next) || !matches(world, next, defs, true)) continue;
-
-                double radius = defs.stream().mapToDouble(Definition::branchRadius).max().orElse(0.0);
-                double radiusSq = radius * radius * (options.upwards ? 1.0 : 1.5);
-                double maxDist = Math.sqrt(radiusSq);
+                if (!visited.add(next) || !matches(world, next, definition.logs)) continue;
 
                 boolean withinTrunk = false;
                 for (Pos t : trunk) {
@@ -178,7 +172,6 @@ public final class TreeDetector {
 
                 if (logs.size() >= options.maxLogs) return null; // Abort if exceeding limit (e.g. building of logs)
                 logs.add(next);
-                narrow(world, next, defs, true);
                 if (!options.upwards || next.y >= start.y) {
                     queue.addLast(next);
                 }
@@ -192,21 +185,19 @@ public final class TreeDetector {
         visited.addAll(logs);
 
         int maxLeaves = Math.multiplyExact(options.maxLogs, 8);
-        boolean diagonalLeaves = defs.stream().anyMatch(Definition::diagonalLeaves);
-        int[][] leafOffsets = diagonalLeaves ? ALL : FACES;
+        int[][] leafOffsets = definition.diagonalLeaves ? ALL : FACES;
 
         List<Pos> logList = new ArrayList<>(logs);
-        int leafRadius = defs.stream().mapToInt(Definition::leafRadius).max().orElse(6);
+        int leafRadius = definition.leafRadius;
         double leafRadiusSq = (double) leafRadius * leafRadius;
-        // The remaining definitions can only narrow. A negative border check stays
-        // negative for this search, but a log that matches now may stop matching.
+        // Adjacent leaves can share the same negative border check.
         Set<Pos> safeNeighbors = new HashSet<>(logs);
 
         while (!queue.isEmpty() && leaves.size() < maxLeaves) {
             Pos p = queue.removeFirst();
             for (int[] delta : leafOffsets) {
                 Pos next = p.add(delta[0], delta[1], delta[2]);
-                if (!visited.add(next) || !matches(world, next, defs, false)) continue;
+                if (!visited.add(next) || !matches(world, next, definition.leaves)) continue;
 
                 boolean withinLog = false;
                 for (Pos logPos : logList) {
@@ -222,7 +213,7 @@ public final class TreeDetector {
                 for (int[] around : ALL) {
                     Pos neighbor = next.add(around[0], around[1], around[2]);
                     if (safeNeighbors.contains(neighbor)) continue;
-                    if (matches(world, neighbor, defs, true)) {
+                    if (matches(world, neighbor, definition.logs)) {
                         bordersOtherTree = true;
                         break;
                     }
@@ -231,28 +222,27 @@ public final class TreeDetector {
                 if (bordersOtherTree) continue;
 
                 leaves.add(next);
-                narrow(world, next, defs, false);
                 queue.addLast(next);
                 if (leaves.size() >= maxLeaves) break;
             }
         }
 
         // Validate tree integrity
-        if (defs.isEmpty() || leaves.size() < options.minLeaves) return null;
+        if (leaves.size() < options.minLeaves) return null;
 
         // Cut-base requirement (e.g. for 2x2 trees, other base trunk blocks must not be supported by soil)
         if (options.requireCutBase) {
             for (Pos p : logs) {
                 if (!p.equals(start) && p.y == start.y) {
                     Pos below = p.add(0, -1, 0);
-                    if (matches(world, below, defs, true) || (world.available(below) && options.soil.contains(world.material(below)))) {
+                    if (matches(world, below, definition.logs) || (world.available(below) && options.soil.contains(world.material(below)))) {
                         return null;
                     }
                 }
             }
         }
 
-        return new Tree(defs.getFirst(), logs, options.destroyLeaves ? leaves : Set.of());
+        return new Tree(definition, logs, options.destroyLeaves ? leaves : Set.of());
     }
 }
 
