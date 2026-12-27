@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
@@ -13,6 +14,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -62,6 +66,67 @@ class ConfigurationReloadTest {
         Files.delete(config);
         assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
         assertSame(initial, plugin.getConfig());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "danger: {damage-players: 'false'} | danger.damage-players",
+            "danger: {domino: 0} | danger.domino",
+            "bedrock: {enabled: flase} | bedrock.enabled",
+            "animation: {canopy-contact: 1} | animation.canopy-contact",
+            "tool: false | tool",
+            "disabled-worlds: lobby | disabled-worlds",
+            "disabled-worlds: [world, {name: lobby}] | disabled-worlds",
+            "replant: {soil: DIRT} | replant.soil",
+            "trees: {custom: {logs: STONE}} | trees.custom.logs"
+    })
+    void malformedFlagsAndListsNeverSilentlyEnableDefaults(String yaml, String path) throws IOException {
+        var initial = plugin.getConfig();
+        Files.writeString(config, yaml + "\n");
+        var failure = assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+        assertTrue(failure.getMessage().contains(path), failure.getMessage());
+        assertSame(initial, plugin.getConfig());
+    }
+
+    @Test
+    void validFlagsAndWorldListsSurviveReload() throws IOException {
+        Files.writeString(config, """
+                disabled-worlds: [lobby, "other world"]
+                danger: {damage-players: false, domino: false}
+                """);
+        plugin.reloadConfig();
+        var current = Settings.load(plugin.getConfig());
+        assertEquals(Set.of("lobby", "other world"), current.disabledWorlds());
+        assertFalse(current.damagePlayers());
+        assertFalse(current.domino());
+    }
+
+    @Test
+    void shippedConfigurationLoadsEveryBundledDefinition() throws IOException {
+        try (var input = getClass().getResourceAsStream("/config.yml")) {
+            assertNotNull(input);
+            Files.copy(input, config, StandardCopyOption.REPLACE_EXISTING);
+        }
+        // Material.isBlock needs Paper's live registry. Verify the names against
+        // the API enum and stand in for that registry in this configuration test.
+        var names = new HashSet<String>();
+        for (Material type : Material.values()) names.add(type.name());
+        try (var materials = mockStatic(Material.class)) {
+            materials.when(() -> Material.matchMaterial(anyString())).thenAnswer(call -> {
+                String name = call.getArgument(0);
+                assertTrue(names.contains(name), name);
+                var material = mock(Material.class);
+                when(material.name()).thenReturn(name);
+                when(material.isBlock()).thenReturn(true);
+                return material;
+            });
+            plugin.reloadConfig();
+            var settings = Settings.load(plugin.getConfig());
+            assertEquals(11, settings.trees().size());
+            assertTrue(settings.disabledWorlds().isEmpty());
+            assertTrue(settings.animated());
+            assertEquals(20, settings.cooldownTicks());
+        }
     }
 
     @ParameterizedTest
