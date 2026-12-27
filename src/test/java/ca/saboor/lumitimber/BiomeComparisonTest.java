@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 import java.util.ArrayList;
@@ -78,6 +79,50 @@ class BiomeComparisonTest {
             diagnostic.acknowledge(stand.getUniqueId());
             assertNull(diagnostic.snapshot(stand.getUniqueId()));
         }
+    }
+
+    @Test
+    void clearStillWorksWhenGeyserIsUnavailableAndOnlyRemovesTheCallersSamples() {
+        var other = mock(Player.class);
+        when(other.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(other.getLocation()).thenReturn(new Location(world, 0, 64, 1));
+        when(plugin.bedrockTrees().isBedrockPlayer(other.getUniqueId())).thenReturn(true);
+        String[] command = {"bedrocktinttest", "compare", "swamp"};
+        diagnostic.spawn(player, command);
+        diagnostic.spawn(other, command);
+        when(plugin.bedrockTrees().isBedrockPlayer(player.getUniqueId())).thenThrow(new IllegalStateException("offline"));
+        diagnostic.spawn(player, command);
+        assertNotNull(diagnostic.snapshot(stands.getFirst().getUniqueId()));
+        assertEquals(List.of("clear"), BedrockTintDiagnostic.suggestions(new String[]{"bedrocktinttest", "Cl"}));
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "CLEAR"});
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "clear"});
+        verify(stands.getFirst()).remove();
+        assertNull(diagnostic.snapshot(stands.getFirst().getUniqueId()));
+        assertNotNull(diagnostic.snapshot(stands.getLast().getUniqueId()));
+        diagnostic.close();
+        verify(stands.getLast()).remove();
+    }
+
+    @Test
+    void oldCleanupCannotRemoveANewerComparison() {
+        String[] command = {"bedrocktinttest", "compare", "swamp"};
+        diagnostic.spawn(player, command);
+        var timer = ArgumentCaptor.forClass(Runnable.class);
+        verify(plugin.getServer().getScheduler()).runTaskLater(eq(plugin), timer.capture(), eq(1200L));
+        diagnostic.spawn(player, command);
+        timer.getValue().run();
+        verify(stands.getFirst()).remove();
+        assertNotNull(diagnostic.snapshot(stands.getLast().getUniqueId()));
+        diagnostic.close();
+    }
+
+    @Test
+    void clearingDuringVisibilityCallbackDoesNotScheduleAnOrphanTimer() {
+        doAnswer(call -> diagnostic.remove(player.getUniqueId())).when(player).showEntity(eq(plugin), any());
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare"});
+        verify(player).showEntity(eq(plugin), any());
+        verify(plugin.getServer().getScheduler(), never()).runTaskLater(any(), any(Runnable.class), anyLong());
+        for (var stand : stands) verify(stand).remove();
     }
 
     @Test

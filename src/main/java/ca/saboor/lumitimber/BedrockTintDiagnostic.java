@@ -44,19 +44,32 @@ final class BedrockTintDiagnostic implements AutoCloseable {
 
     static List<String> suggestions(String[] args) {
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
-        if (args.length == 2) return "compare".startsWith(prefix) ? List.of("compare") : List.of();
+        if (args.length == 2) return List.of("compare", "clear").stream().filter(s -> s.startsWith(prefix)).toList();
         if (args.length > 5 || !args[1].equalsIgnoreCase("compare")) return List.of();
         return FoliageTint.suggestions(prefix);
     }
 
     void spawn(Player player, String[] args) {
-        if (!plugin.bedrockTrees().isBedrockPlayer(player.getUniqueId())) {
-            player.sendMessage(Component.text("Run this from Bedrock with the LumiTimber Geyser bridge connected.", NamedTextColor.RED));
+        UUID owner = player.getUniqueId();
+        if (args.length == 2 && args[1].equalsIgnoreCase("clear")) {
+            boolean active = remove(owner);
+            player.sendMessage(Component.text(active ? "Tint samples removed." : "You have no active tint samples.",
+                    NamedTextColor.YELLOW));
+            return;
+        }
+        try {
+            if (!plugin.bedrockTrees().isBedrockPlayer(owner)) {
+                player.sendMessage(Component.text("Run this from Bedrock with the LumiTimber Geyser bridge connected.", NamedTextColor.RED));
+                return;
+            }
+        } catch (RuntimeException failure) {
+            plugin.getLogger().warning("Bedrock session lookup failed: " + failure);
+            player.sendMessage(Component.text("Could not check your Geyser session. Try again shortly.", NamedTextColor.YELLOW));
             return;
         }
         boolean compare = args.length > 1;
         if (compare && (!args[1].equalsIgnoreCase("compare") || args.length > 5)) {
-            player.sendMessage(Component.text("Use /timber bedrocktinttest compare [biome] [biome] [biome].", NamedTextColor.RED));
+            player.sendMessage(Component.text("Use /timber bedrocktinttest compare [biome] [biome] [biome] or clear.", NamedTextColor.RED));
             return;
         }
         Location source = player.getLocation();
@@ -86,7 +99,7 @@ final class BedrockTintDiagnostic implements AutoCloseable {
             }
             message = "Tint diagnostic 0.2.9: biome " + biome + String.format(Locale.ROOT, ", expected oak RGB #%06X", rgb);
         }
-        remove(player.getUniqueId());
+        remove(owner);
         Vector forward = source.getDirection().setY(0);
         if (forward.lengthSquared() < 0.001) forward = new Vector(0, 0, 1);
         forward.normalize();
@@ -95,7 +108,7 @@ final class BedrockTintDiagnostic implements AutoCloseable {
         center.setYaw(0);
         center.setPitch(0);
         List<ArmorStand> entities = new ArrayList<>();
-        runs.put(player.getUniqueId(), entities);
+        runs.put(owner, entities);
         try {
             for (int i = 0; i < samples.size(); i++) {
                 Sample sample = samples.get(i);
@@ -116,12 +129,16 @@ final class BedrockTintDiagnostic implements AutoCloseable {
                     entity.customName(Component.text(sample.label()));
                     entity.setCustomNameVisible(true);
                 });
+                if (runs.get(owner) != entities) return;
                 if (!stand.isValid()) throw new IllegalStateException("Diagnostic entity spawn was cancelled");
             }
-            for (ArmorStand entity : entities) player.showEntity(plugin, entity);
+            for (ArmorStand entity : entities) {
+                player.showEntity(plugin, entity);
+                if (runs.get(owner) != entities) return;
+            }
             schedule(player, entities);
         } catch (RuntimeException exception) {
-            remove(player.getUniqueId());
+            if (runs.get(owner) == entities) remove(owner);
             plugin.getLogger().warning("Could not spawn tint diagnostic: " + exception);
             player.sendMessage(Component.text("Could not create tint samples. Check the server log.", NamedTextColor.RED));
             return;
@@ -138,7 +155,9 @@ final class BedrockTintDiagnostic implements AutoCloseable {
     private void schedule(Player player, List<ArmorStand> entities) {
         var scheduler = plugin.getServer().getScheduler();
         UUID owner = player.getUniqueId();
-        cleanup.put(owner, scheduler.runTaskLater(plugin, () -> remove(owner), 1200));
+        cleanup.put(owner, scheduler.runTaskLater(plugin, () -> {
+            if (runs.get(owner) == entities) remove(owner);
+        }, 1200));
         scheduler.runTaskLater(plugin, () -> {
             if (runs.get(owner) != entities || !player.isOnline()) return;
             long count = entities.stream().map(entity -> states.get(entity.getUniqueId()))
@@ -148,11 +167,11 @@ final class BedrockTintDiagnostic implements AutoCloseable {
         }, 20);
     }
 
-    void remove(UUID player) {
+    boolean remove(UUID player) {
         BukkitTask task = cleanup.remove(player);
         if (task != null) task.cancel();
         List<ArmorStand> entities = runs.remove(player);
-        if (entities == null) return;
+        if (entities == null) return false;
         for (ArmorStand entity : entities) {
             states.remove(entity.getUniqueId());
             try {
@@ -161,6 +180,7 @@ final class BedrockTintDiagnostic implements AutoCloseable {
                 plugin.getLogger().warning("Could not remove tint sample: " + exception);
             }
         }
+        return true;
     }
 
     @Override public void close() { new ArrayList<>(runs.keySet()).forEach(this::remove); }

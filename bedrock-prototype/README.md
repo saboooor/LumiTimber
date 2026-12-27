@@ -125,8 +125,10 @@ extension is needed to count these production models in the mapping report.
 From Bedrock, run `/timber bedrocktinttest` with the existing
 `lumitimber.bedrocktest` permission (op by default). It creates six temporary
 controls in front of the player, visible only to that player, and removes them
-after 60 seconds. Running it again replaces the previous controls; plugin
-shutdown removes them too. It does not change world blocks or normal trees.
+after 60 seconds. Run `/timber bedrocktinttest clear` to remove your controls
+or comparison samples immediately, even if Geyser has disconnected. Running
+another test replaces your previous samples. Quitting, changing worlds and
+plugin shutdown also remove them. It does not change world blocks or normal trees.
 
 The command reports the source biome, expected RGB, and how many probes Geyser
 initialized. The server log records each probe and the RGB values queued for it.
