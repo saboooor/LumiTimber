@@ -83,12 +83,16 @@ final class TimberAnimation implements AutoCloseable {
             this.onComplete = onComplete;
             this.totalDurationTicks = Math.max(10, settings.animationDurationTicks());
             float limit = (float) Math.toRadians(88);
-            if (plugin.canopyContactEnabled()) {
-                for (DisplayPiece piece : pieces) {
-                    if (piece.piece.data() instanceof Leaves) {
-                        limit = CanopyContact.limit(pivot, fallDir, piece.initialOffset, limit);
+            try {
+                if (plugin.canopyContactEnabled()) {
+                    for (DisplayPiece piece : pieces) {
+                        if (piece.piece.data() instanceof Leaves) {
+                            limit = CanopyContact.limit(pivot, fallDir, piece.initialOffset, limit);
+                        }
                     }
                 }
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(Level.WARNING, "Could not check canopy contact", failure);
             }
             this.maxAngleRad = limit;
         }
@@ -375,15 +379,8 @@ final class TimberAnimation implements AutoCloseable {
         fallDir.normalize();
 
         // Only roll fall towards player on initial chop (chainDepth == 0)
-        if (chainDepth == 0) {
-            boolean fallsTowards = Math.random() < settings.fallTowardsPlayerChance();
-            if (fallsTowards) {
-                fallDir.multiply(-1.0);
-                if (settings.sounds()) {
-                    world.playSound(pivot, Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, SoundCategory.BLOCKS, 1.0f, 1.3f);
-                }
-            }
-        }
+        boolean fallsTowards = chainDepth == 0 && Math.random() < settings.fallTowardsPlayerChance();
+        if (fallsTowards) fallDir.multiply(-1.0);
 
         Location stumpCenter = pivot.clone();
         pivot.add(hingeOffset(stumpCenter, fallDir, pieces));
@@ -446,6 +443,9 @@ final class TimberAnimation implements AutoCloseable {
         }
 
         try {
+            if (fallsTowards && settings.sounds()) {
+                world.playSound(stump, Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, SoundCategory.BLOCKS, 1.0f, 1.3f);
+            }
             playStartEffects(world, pivot, settings, pieces);
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.WARNING, "Could not play tree start effects", failure);
@@ -455,8 +455,12 @@ final class TimberAnimation implements AutoCloseable {
                 world, pivot, stumpCenter, fallDir, rotationAxis, displayPieces, highestTrunkOffset,
                 pieces.getFirst().data(), player, settings, chainDepth, onComplete
         );
-        fall.waitingForViewer = plugin.bedrockTrees().waitingForViewer(world);
         active.put(fall.id, fall);
+        try {
+            fall.waitingForViewer = plugin.bedrockTrees().waitingForViewer(world);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "Could not check for late Bedrock viewers", failure);
+        }
     }
 
     static Vector awayFrom(Location cut, Location player) {
@@ -513,36 +517,22 @@ final class TimberAnimation implements AutoCloseable {
         active.remove(fall.id);
 
         World world = fall.world;
-        Location pivot = fall.pivot;
 
         // Only triggerImpact handles collisions. Unload and shutdown can also finish a fall.
-        // Drop loot and spawn impact particles at each block's exact landing coordinate
         for (DisplayPiece dp : fall.pieces) {
-            Location dropLoc;
+            Location dropLoc = fall.stumpCenter;
             if (fall.settings.realisticDrops()) {
-                Vector3f rotatedCenter = rotateBlockCenter(dp.initialOffset, finalQ);
-                double lx = pivot.getX() + rotatedCenter.x;
-                double ly = pivot.getY() + rotatedCenter.y;
-                double lz = pivot.getZ() + rotatedCenter.z;
-
-                dropLoc = new Location(world, lx, ly, lz);
-                int chunkX = dropLoc.getBlockX() >> 4;
-                int chunkZ = dropLoc.getBlockZ() >> 4;
-                if (world.isChunkLoaded(chunkX, chunkZ)) {
-                    try {
-                        int groundY = world.getHighestBlockYAt(dropLoc.getBlockX(), dropLoc.getBlockZ());
-                        if (dropLoc.getY() < groundY + 0.2) {
-                            dropLoc.setY(groundY + 0.2);
-                        }
-                    } catch (RuntimeException failure) {
-                        plugin.getLogger().log(Level.WARNING, "Could not resolve timber landing, using the pivot", failure);
-                        dropLoc = pivot;
+                Vector3f center = rotateBlockCenter(dp.initialOffset, finalQ);
+                Location landing = fall.pivot.clone().add(center.x, center.y, center.z);
+                int x = landing.getBlockX(), z = landing.getBlockZ();
+                try {
+                    if (world.isChunkLoaded(x >> 4, z >> 4)) {
+                        landing.setY(Math.max(landing.getY(), world.getHighestBlockYAt(x, z) + 0.2));
+                        dropLoc = landing;
                     }
-                } else {
-                    dropLoc = fall.stumpCenter;
+                } catch (RuntimeException failure) {
+                    plugin.getLogger().log(Level.WARNING, "Could not resolve timber landing, using the stump", failure);
                 }
-            } else {
-                dropLoc = fall.stumpCenter;
             }
 
             if (fall.settings.particles() && dp.piece.isLog()) {

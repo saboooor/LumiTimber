@@ -5,6 +5,7 @@ import org.bukkit.Particle;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Leaves;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -186,7 +187,45 @@ class TimberFailureTest {
     }
 
     @Test
-    void unavailableTerrainFallsBackToThePivot() {
+    void failedCanopyLookupKeepsSpawnedDisplaysUnderManagement() {
+        when(plugin.canopyContactEnabled()).thenReturn(true);
+        when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenThrow(new IllegalStateException("terrain"));
+        var loot = mock(ItemStack.class);
+        var leaf = new TimberAnimation.Piece(stump.clone().add(2, 4, 0), mock(Leaves.class), List.of(loot), false);
+        animation.play(List.of(leaf), stump, new Vector(1, 0, 0), null, settings, 0, done);
+        advance(20);
+        verify(world).getBlockAt(anyInt(), anyInt(), anyInt());
+        verify(first).remove();
+        verify(world).dropItemNaturally(any(), eq(loot));
+        verify(done).run();
+    }
+
+    @Test
+    void failedViewerLookupDoesNotStrandTheJavaAnimation() {
+        when(plugin.bedrockTrees().waitingForViewer(world)).thenThrow(new IllegalStateException("session"));
+        var loot = mock(ItemStack.class);
+        play(done, loot);
+        advance(20);
+        verify(first).remove();
+        verify(world).dropItemNaturally(any(), eq(loot));
+        verify(done).run();
+    }
+
+    @Test
+    void failedLandingChunkCheckDuringShutdownStillCleansUp() {
+        when(settings.realisticDrops()).thenReturn(true);
+        var loot = mock(ItemStack.class);
+        play(done, loot, mock(ItemStack.class));
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenThrow(new IllegalStateException("chunk")).thenReturn(true);
+        animation.close();
+        verify(world).dropItemNaturally(any(), eq(loot));
+        verify(first).remove();
+        verify(second).remove();
+        verify(done).run();
+    }
+
+    @Test
+    void unavailableTerrainFallsBackToTheStump() {
         when(settings.realisticDrops()).thenReturn(true);
         when(world.getHighestBlockYAt(anyInt(), anyInt())).thenThrow(new IllegalStateException("height"));
         var item = mock(ItemStack.class);
