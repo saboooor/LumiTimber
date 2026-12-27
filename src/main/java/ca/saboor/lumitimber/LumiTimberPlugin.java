@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 public final class LumiTimberPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
 
@@ -115,8 +116,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         protectedSaplings.clear();
     }
 
-    private int damageCost(TreeDetector.Tree tree) {
-        return settings.damagePerLog() ? tree.logs().size() : 1;
+    private int damageCost(int logs) {
+        return settings.damagePerLog() ? logs : 1;
     }
 
     static boolean protectTool(BlockBreakEvent event, ItemStack tool, int cost) {
@@ -231,7 +232,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         );
         if (tree == null) return;
 
-        if (settings.protectTool() && protectTool(event, tool, damageCost(tree))) {
+        if (settings.protectTool() && protectTool(event, tool, damageCost(tree.logs().size()))) {
             player.sendActionBar(Component.text("Your tool would break from timbering this tree!", NamedTextColor.RED));
             return;
         }
@@ -311,19 +312,37 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             pieces.add(new TimberAnimation.Piece(b.getLocation(), entry.getValue(), drops, isLog));
         }
 
-        // Remove blocks from the world and clear placement markers
-        for (Block b : snapshots.keySet()) {
-            b.setType(Material.AIR, false);
-            placed.set(b, false);
+        // Once a block is gone, its loot must still reach the animation even if a later edit fails.
+        int removed = 0;
+        int logs = 0;
+        try {
+            for (Block b : snapshots.keySet()) {
+                b.setType(Material.AIR, false);
+                if (pieces.get(removed).isLog()) logs++;
+                removed++;
+                placed.set(b, false);
+            }
+        } catch (RuntimeException failure) {
+            getLogger().log(Level.WARNING, "Could not finish removing tree at " + initial.getLocation(), failure);
+            if (removed == 0) return;
+            pieces.subList(removed, pieces.size()).clear();
         }
 
-        // Apply tool durability damage if triggered directly by player chop
-        if (applyDurability && player != null && tool != null) {
-            player.getInventory().setItemInMainHand(tool.damage(damageCost(tree), player));
+        if (applyDurability && player != null && tool != null && logs > 0) {
+            try {
+                player.getInventory().setItemInMainHand(tool.damage(damageCost(logs), player));
+            } catch (RuntimeException failure) {
+                getLogger().log(Level.WARNING, "Could not apply timber tool damage", failure);
+            }
         }
 
-        // Replant sapling
-        replantSapling(tree, initial, pieces);
+        if (removed == snapshots.size()) {
+            try {
+                replantSapling(tree, initial, pieces);
+            } catch (RuntimeException failure) {
+                getLogger().log(Level.WARNING, "Could not replant tree at " + initial.getLocation(), failure);
+            }
+        }
 
         // Play Display Entity tree tilt animation with chain depth tracking
         animation.play(pieces, initial.getLocation(), fallDirection, player, settings, chainDepth, () -> {});

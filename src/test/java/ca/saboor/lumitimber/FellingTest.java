@@ -1,0 +1,116 @@
+package ca.saboor.lumitimber;
+
+import ca.saboor.lumitimber.TreeDetector.Pos;
+import org.bukkit.*;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.scheduler.BukkitScheduler;
+import org.bukkit.util.Vector;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.logging.Logger;
+
+import static org.mockito.Mockito.*;
+
+class FellingTest {
+    private final LumiTimberPlugin plugin = mock(LumiTimberPlugin.class, CALLS_REAL_METHODS);
+    private final World world = mock(World.class);
+    private final Player player = mock(Player.class);
+    private final PlayerInventory inventory = mock(PlayerInventory.class);
+    private final ItemStack tool = mock(ItemStack.class);
+    private final Block cut = mock(Block.class);
+    private final Block upper = mock(Block.class);
+    private final ItemStack first = mock(ItemStack.class);
+    private final ItemStack second = mock(ItemStack.class);
+    private final Map<Block, BlockData> blocks = new LinkedHashMap<>();
+
+    @BeforeEach
+    void setup(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("config.yml"), """
+                trees: {}
+                effects: {sounds: false, particles: false}
+                animation: {enabled: false}
+                replant: {enabled: true}
+                """);
+        var server = mock(Server.class);
+        when(server.getPluginManager()).thenReturn(mock(PluginManager.class));
+        when(server.getScheduler()).thenReturn(mock(BukkitScheduler.class));
+        doReturn(server).when(plugin).getServer();
+        doReturn(mock(Logger.class)).when(plugin).getLogger();
+        doReturn("lumitimber").when(plugin).namespace();
+        doReturn(dir.toFile()).when(plugin).getDataFolder();
+        doReturn(null).when(plugin).getResource("config.yml");
+        doReturn(null).when(plugin).getCommand("timber");
+        doNothing().when(plugin).saveDefaultConfig();
+        plugin.onEnable();
+
+        when(player.getInventory()).thenReturn(inventory);
+        when(inventory.getItemInMainHand()).thenReturn(tool);
+        when(tool.damage(anyInt(), eq(player))).thenReturn(tool);
+        when(world.isChunkLoaded(0, 0)).thenReturn(true);
+        var chunk = mock(Chunk.class);
+        when(chunk.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+        for (var block : List.of(cut, upper)) {
+            int y = block == cut ? 64 : 65;
+            when(block.getWorld()).thenReturn(world);
+            when(block.getChunk()).thenReturn(chunk);
+            when(block.getY()).thenReturn(y);
+            when(block.getLocation()).thenReturn(new Location(world, 0, y, 0));
+            when(block.getDrops(tool, player)).thenReturn(List.of(block == cut ? first : second));
+            blocks.put(block, mock(BlockData.class));
+        }
+    }
+
+    private void fell() {
+        var oak = new TreeDetector.Definition("oak", Set.of("OAK_LOG"), Set.of("OAK_LEAVES"), "OAK_SAPLING", 4, 4, false);
+        var tree = new TreeDetector.Tree(oak, Set.of(new Pos(0, 64, 0), new Pos(0, 65, 0)), Set.of());
+        try (var materials = mockStatic(Material.class)) {
+            materials.when(() -> Material.matchMaterial("OAK_SAPLING")).thenReturn(Material.OAK_SAPLING);
+            plugin.fellTree(cut, tree, blocks, tool, player, new Vector(1, 0, 0), true, 0);
+        }
+    }
+
+    @Test
+    void toolAndReplantFailuresCannotDiscardHarvestedLoot() {
+        when(tool.damage(2, player)).thenThrow(new IllegalStateException("damage listener"));
+        when(world.getBlockAt(0, 64, 0)).thenThrow(new IllegalStateException("replant"));
+        fell();
+        verify(upper).setType(Material.AIR, false);
+        verify(world).getBlockAt(0, 64, 0);
+        verify(world).dropItemNaturally(cut.getLocation(), first);
+        verify(world).dropItemNaturally(upper.getLocation(), second);
+    }
+
+    @Test
+    void failedFirstRemovalDoesNotGrantLootOrChargeTheTool() {
+        doThrow(new IllegalStateException("block update")).when(cut).setType(Material.AIR, false);
+        fell();
+        verify(tool, never()).damage(anyInt(), any());
+        verify(world, never()).dropItemNaturally(any(), any());
+        verify(upper, never()).setType(any(), anyBoolean());
+    }
+
+    @Test
+    void partialRemovalOnlyDropsAndChargesForRemovedBlocks() {
+        doThrow(new IllegalStateException("block update")).when(upper).setType(Material.AIR, false);
+        fell();
+        verify(tool).damage(1, player);
+        verify(world).dropItemNaturally(cut.getLocation(), first);
+        verify(world, never()).dropItemNaturally(any(), eq(second));
+        verify(world, never()).getBlockAt(0, 64, 0);
+    }
+}
