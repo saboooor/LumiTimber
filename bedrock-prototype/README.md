@@ -115,8 +115,10 @@ carrier; normal whole-tree carriers are hidden from Java players.
 Run `/timber bedrocktinttest compare` on Bedrock to view swamp, jungle and
 desert oak leaves together under the same light. These use the same oak model
 as falling trees. Chat shows the expected source RGB for each numbered sample.
-Try `/timber bedrocktinttest compare swamp forest snowy_plains` or choose one
-to three biomes with tab completion. The command uses the same diagnostic
+Try `/timber bedrocktinttest compare here forest snowy_plains` or choose one
+to three biomes with tab completion. `here` uses the biome at your feet.
+Chat marks the fallback color when the local biome is missing from the palette.
+The command uses the same diagnostic
 permission and cleanup timer as the six controls below. The updated Geyser
 extension is needed to count these production models in the mapping report.
 

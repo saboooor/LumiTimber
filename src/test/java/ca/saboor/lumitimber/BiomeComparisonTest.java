@@ -1,5 +1,7 @@
 package ca.saboor.lumitimber;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
@@ -123,6 +125,33 @@ class BiomeComparisonTest {
         verify(player).showEntity(eq(plugin), any());
         verify(plugin.getServer().getScheduler(), never()).runTaskLater(any(), any(Runnable.class), anyLong());
         for (var stand : stands) verify(stand).remove();
+    }
+
+    @Test
+    void hereSamplesThePlayersBiomeOnceAndReportsUnknownBiomeFallbacks() {
+        assertEquals(List.of("here"), BedrockTintDiagnostic.suggestions(new String[]{"bedrocktinttest", "compare", "her"}));
+        Location source = player.getLocation();
+        try (var tints = mockStatic(FoliageTint.class, call -> {
+            if (call.getMethod().getName().equals("biomeAt")) return "custom:orchard";
+            return call.callRealMethod();
+        })) {
+            diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare", "HERE", "forest", "here"});
+            tints.verify(() -> FoliageTint.biomeAt(source));
+            verify(player).sendMessage(Component.text("Oak tint comparison | 1 custom:orchard (fallback) #48B518"
+                    + " | 2 forest #59AE30 | 3 custom:orchard (fallback) #48B518", NamedTextColor.YELLOW));
+            assertArrayEquals(FoliageTint.channels(0x48B518), (float[]) diagnostic.snapshot(stands.getFirst().getUniqueId())[3]);
+        }
+        diagnostic.close();
+    }
+
+    @Test
+    void unavailableBiomeLeavesNamedSamplesIntact() {
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare", "swamp"});
+        when(world.getBlockAt(any(Location.class))).thenThrow(new IllegalStateException("unloaded"));
+        diagnostic.spawn(player, new String[]{"bedrocktinttest", "compare", "here"});
+        assertEquals(1, stands.size());
+        assertNotNull(diagnostic.snapshot(stands.getFirst().getUniqueId()));
+        diagnostic.close();
     }
 
     @Test

@@ -45,9 +45,13 @@ final class FoliageTint {
         };
     }
 
+    static String biomeAt(Location source) {
+        return source.getBlock().getBiome().getKey().toString();
+    }
+
     static float[] at(BlockData data, Location source) {
         String material = data.getMaterial().name();
-        String biome = usesBiome(material) ? source.getBlock().getBiome().getKey().toString() : null;
+        String biome = usesBiome(material) ? biomeAt(source) : null;
         return channels(color(material, biome));
     }
 

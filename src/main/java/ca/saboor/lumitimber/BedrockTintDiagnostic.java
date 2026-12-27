@@ -46,7 +46,11 @@ final class BedrockTintDiagnostic implements AutoCloseable {
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
         if (args.length == 2) return List.of("compare", "clear").stream().filter(s -> s.startsWith(prefix)).toList();
         if (args.length > 5 || !args[1].equalsIgnoreCase("compare")) return List.of();
-        return FoliageTint.suggestions(prefix);
+        List<String> names = FoliageTint.suggestions(prefix);
+        if (!"here".startsWith(prefix)) return names;
+        List<String> options = new ArrayList<>(names);
+        options.addFirst("here");
+        return options;
     }
 
     void spawn(Player player, String[] args) {
@@ -73,31 +77,42 @@ final class BedrockTintDiagnostic implements AutoCloseable {
             return;
         }
         Location source = player.getLocation();
+        String local = null;
+        if (!compare || Arrays.stream(args).anyMatch("here"::equalsIgnoreCase)) {
+            try {
+                local = FoliageTint.biomeAt(source);
+            } catch (RuntimeException failure) {
+                plugin.getLogger().warning("Could not read biome for tint samples: " + failure);
+                player.sendMessage(Component.text("Could not read your biome. Try a named comparison.", NamedTextColor.YELLOW));
+                return;
+            }
+        }
         List<Sample> samples = new ArrayList<>();
         String message;
         if (compare) {
             List<String> biomes = args.length == 2 ? DEFAULT_BIOMES : Arrays.asList(args).subList(2, args.length);
             List<String> values = new ArrayList<>();
             for (String name : biomes) {
-                String biome = FoliageTint.biomeName(name);
-                if (biome == null) {
+                boolean here = name.equalsIgnoreCase("here");
+                String biome = FoliageTint.biomeName(here ? local : name);
+                if (biome == null && !here) {
                     player.sendMessage(Component.text("Unknown biome " + name + ". Use tab completion for available names.",
                             NamedTextColor.RED));
                     return;
                 }
-                int rgb = FoliageTint.color("OAK_LEAVES", "minecraft:" + biome);
+                int rgb = FoliageTint.color("OAK_LEAVES", here ? local : "minecraft:" + biome);
+                if (biome == null) biome = local + " (fallback)";
                 String number = Integer.toString(samples.size() + 1);
                 samples.add(new Sample("oak_leaves", biome.length() > 10 ? number : number + " " + biome, rgb));
                 values.add(number + " " + biome + String.format(Locale.ROOT, " #%06X", rgb));
             }
             message = "Oak tint comparison | " + String.join(" | ", values);
         } else {
-            String biome = source.getBlock().getBiome().getKey().toString();
-            int rgb = FoliageTint.color("OAK_LEAVES", biome);
+            int rgb = FoliageTint.color("OAK_LEAVES", local);
             for (int i = 0; i < MODES.length; i++) {
                 samples.add(new Sample("tint_probe_v29_" + MODES[i], LABELS[i], rgb));
             }
-            message = "Tint diagnostic 0.2.9: biome " + biome + String.format(Locale.ROOT, ", expected oak RGB #%06X", rgb);
+            message = "Tint diagnostic 0.2.9: biome " + local + String.format(Locale.ROOT, ", expected oak RGB #%06X", rgb);
         }
         remove(owner);
         Vector forward = source.getDirection().setY(0);
