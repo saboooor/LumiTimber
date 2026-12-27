@@ -48,7 +48,21 @@ class CanopyLookupTest {
         assertEquals(12, tree.logs().size());
         assertEquals(899, tree.leaves().size());
         assertEquals(911, world.placementChecks);
-        assertTrue(world.reads < 5_000, "Too many material reads for the same canopy");
+        assertTrue(world.reads < 1_800, "Too many material reads for the same canopy");
+    }
+
+    @Test
+    void aRejectedLeafCannotOpenAPathThroughAnotherTreesBorder() {
+        var world = new Canopy() {
+            @Override public String material(Pos p) {
+                if (p.equals(START) || p.equals(new Pos(1, 1, 0))) return "LOG";
+                if (p.y() == 0 && p.z() == 0 && p.x() > 0 && p.x() <= 6) return "LEAF";
+                return "AIR";
+            }
+        };
+        var narrow = new TreeDetector.Definition("tree", Set.of("LOG"), Set.of("LEAF"), "SAPLING", 0, 7, false);
+        var options = new TreeDetector.Options(20, 1, true, true, false, Set.of());
+        assertNull(new TreeDetector().detect(world, START, List.of(narrow), options));
     }
 
     @Test

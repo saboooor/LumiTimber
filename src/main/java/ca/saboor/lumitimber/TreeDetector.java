@@ -1,6 +1,7 @@
 package ca.saboor.lumitimber;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 /**
  * Server-independent bounded tree search algorithm matching UltimateTimber tree detection rules.
@@ -78,6 +79,12 @@ public final class TreeDetector {
             {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
     };
 
+    // A face-only search still checks all 26 neighbors for foreign logs. Keep the
+    // original face order at the front so a bounded search selects the same leaves.
+    private static final int[][] FACES_FIRST = Stream.concat(Arrays.stream(FACES),
+            Arrays.stream(ALL).filter(d -> Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]) > 1))
+            .toArray(int[][]::new);
+
     private static int[][] offsets(boolean upwards) {
         List<int[]> result = new ArrayList<>();
         int minY = upwards ? 0 : -1;
@@ -96,6 +103,53 @@ public final class TreeDetector {
     private static boolean matches(Access world, Pos p, Set<String> materials) {
         // Read placement markers and persistent leaf data only for relevant blocks.
         return world.available(p) && materials.contains(world.material(p)) && !world.placed(p);
+    }
+
+    private enum Kind {
+        LOG, LEAF, LOG_AND_LEAF, OTHER;
+
+        boolean isLog() { return this == LOG || this == LOG_AND_LEAF; }
+    }
+
+    /** Shared by branch, leaf and border checks for one species during one search. */
+    private static final class Scan {
+        private final Access world;
+        private final Definition definition;
+        private final Map<Pos, Kind> known = new HashMap<>();
+
+        Scan(Access world, Definition definition) {
+            this.world = world;
+            this.definition = definition;
+        }
+
+        Kind kind(Pos pos) {
+            Kind cached = known.get(pos);
+            if (cached != null) return cached;
+            Kind result = Kind.OTHER;
+            if (world.available(pos)) {
+                String type = world.material(pos);
+                boolean leaf = definition.leaves.contains(type);
+                if (definition.logs.contains(type)) {
+                    if (!world.placed(pos)) result = leaf ? Kind.LOG_AND_LEAF : Kind.LOG;
+                } else if (leaf) {
+                    result = Kind.LEAF;
+                }
+            }
+            known.put(pos, result);
+            return result;
+        }
+
+        void enqueueLeaf(Pos pos, Kind kind, Queue<Pos> queue) {
+            // A queued leaf is no longer a candidate. A dual-purpose material
+            // outside the tree must still act as a foreign log for border checks.
+            if (kind == Kind.LOG_AND_LEAF) {
+                known.put(pos, Kind.LOG);
+                queue.add(pos);
+            } else if (kind == Kind.LEAF) {
+                known.put(pos, Kind.OTHER);
+                if (!world.placed(pos)) queue.add(pos);
+            }
+        }
     }
 
     // Every Y between the two ends belongs to the trunk. Clamp to the nearest log.
@@ -165,6 +219,7 @@ public final class TreeDetector {
 
         // 2. Collect branches within reach of the straight trunk
         double radiusSq = definition.branchRadius * definition.branchRadius * (options.upwards ? 1.0 : 1.5);
+        Scan scan = new Scan(world, definition);
         List<Pos> branches = new ArrayList<>();
         ArrayDeque<Pos> queue = new ArrayDeque<>(logs);
         Set<Pos> visited = new HashSet<>(logs);
@@ -173,7 +228,7 @@ public final class TreeDetector {
             int[][] deltas = options.upwards ? UP : ALL;
             for (int[] delta : deltas) {
                 Pos next = p.add(delta[0], delta[1], delta[2]);
-                if (!visited.add(next) || !matches(world, next, definition.logs)) continue;
+                if (!visited.add(next) || !scan.kind(next).isLog()) continue;
 
                 if (!nearTrunk(next, start, minY, maxY, radiusSq)) continue;
                 if (logs.size() >= options.maxLogs) return null;
@@ -183,46 +238,40 @@ public final class TreeDetector {
             }
         }
 
-        // 3. Leaf search from all detected logs
+        // 3. Seed the canopy from logs. Only logs outside this tree block traversal.
         Set<Pos> leaves = new LinkedHashSet<>();
-        queue.addAll(logs);
-        visited.clear();
-        visited.addAll(logs);
+        for (Pos log : logs) scan.known.put(log, Kind.OTHER);
+        int[][] leafOffsets = definition.diagonalLeaves ? ALL : FACES;
+        for (Pos log : logs) {
+            for (int[] delta : leafOffsets) {
+                Pos next = log.add(delta[0], delta[1], delta[2]);
+                scan.enqueueLeaf(next, scan.kind(next), queue);
+            }
+        }
 
         int maxLeaves = Math.multiplyExact(options.maxLogs, 8);
-        int[][] leafOffsets = definition.diagonalLeaves ? ALL : FACES;
-
         int leafRadius = definition.leafRadius;
         double leafRadiusSq = (double) leafRadius * leafRadius;
-        // Adjacent leaves can share the same negative border check.
-        Set<Pos> safeNeighbors = new HashSet<>(logs);
-
+        int[][] border = definition.diagonalLeaves ? ALL : FACES_FIRST;
+        Pos[] neighbors = new Pos[leafOffsets.length];
+        candidates:
         while (!queue.isEmpty() && leaves.size() < maxLeaves) {
             Pos p = queue.removeFirst();
-            for (int[] delta : leafOffsets) {
+            if (!nearTrunk(p, start, minY, maxY, leafRadiusSq)
+                    && !nearBranch(p, branches, leafRadiusSq, leafRadius)) continue;
+
+            // Collect neighbors during the border check, but only expand an accepted leaf.
+            int count = 0;
+            for (int i = 0; i < border.length; i++) {
+                int[] delta = border[i];
                 Pos next = p.add(delta[0], delta[1], delta[2]);
-                if (!visited.add(next) || !matches(world, next, definition.leaves)) continue;
-
-                if (!nearTrunk(next, start, minY, maxY, leafRadiusSq)
-                        && !nearBranch(next, branches, leafRadiusSq, leafRadius)) continue;
-
-                // Border check: if leaf touches an un-detected log, it belongs to another tree/structure
-                boolean bordersOtherTree = false;
-                for (int[] around : ALL) {
-                    Pos neighbor = next.add(around[0], around[1], around[2]);
-                    if (safeNeighbors.contains(neighbor)) continue;
-                    if (matches(world, neighbor, definition.logs)) {
-                        bordersOtherTree = true;
-                        break;
-                    }
-                    safeNeighbors.add(neighbor);
-                }
-                if (bordersOtherTree) continue;
-
-                leaves.add(next);
-                queue.addLast(next);
-                if (leaves.size() >= maxLeaves) break;
+                Kind kind = scan.kind(next);
+                if (kind.isLog()) continue candidates;
+                if (i < leafOffsets.length && kind == Kind.LEAF) neighbors[count++] = next;
             }
+            leaves.add(p);
+            if (leaves.size() == maxLeaves) break;
+            for (int i = 0; i < count; i++) scan.enqueueLeaf(neighbors[i], Kind.LEAF, queue);
         }
 
         // Validate tree integrity
