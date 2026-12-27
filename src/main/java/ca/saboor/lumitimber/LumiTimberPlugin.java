@@ -27,7 +27,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 public final class LumiTimberPlugin extends JavaPlugin implements Listener, CommandExecutor, TabCompleter {
@@ -42,7 +41,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     private final BedrockTintDiagnostic bedrockTint = new BedrockTintDiagnostic(this);
     private NamespacedKey toggleKey;
     private NamespacedKey lastChopKey;
-    private final Set<Location> protectedSaplings = ConcurrentHashMap.newKeySet();
+    private final SaplingProtection protectedSaplings = new SaplingProtection();
     private TreeProtection protection;
 
     @Override
@@ -158,6 +157,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        protectedSaplings.replaced(event.getBlockPlaced());
         if (isTreeMaterial(event.getBlockPlaced())) {
             placed.set(event.getBlockPlaced(), true);
         }
@@ -206,7 +206,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         Player player = event.getPlayer();
 
         // Prevent breaking recently replanted saplings during cooldown
-        if (protectedSaplings.contains(initial.getLocation())) {
+        if (protectedSaplings.protects(initial)) {
             event.setCancelled(true);
             return;
         }
@@ -418,22 +418,13 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         List<Block> sites = Replanting.sites(initial, tree.logs(), settings.detection().soil(),
                 getConfig().getBoolean("replant.match-square-trunks", false));
         if (!Replanting.plant(sites, pieces, sapling, settings.replantAlways())) return;
-        for (Block site : sites) onSaplingPlanted(site, sapling);
-    }
-
-    private void onSaplingPlanted(Block initial, Material saplingMat) {
+        protectedSaplings.protect(this, sites, sapling, settings.replantProtectSeconds());
         if (settings.sounds()) {
-            var sg = saplingMat.createBlockData().getSoundGroup();
-            initial.getWorld().playSound(initial.getLocation().add(0.5, 0.5, 0.5), sg.getPlaceSound(), SoundCategory.BLOCKS, 0.8f, 1.0f);
-        }
-        if (settings.replantProtectSeconds() > 0) {
-            Location loc = initial.getLocation();
-            protectedSaplings.add(loc);
-            getServer().getScheduler().runTaskLater(
-                    this,
-                    () -> protectedSaplings.remove(loc),
-                    settings.replantProtectSeconds() * 20L
-            );
+            var sg = sapling.createBlockData().getSoundGroup();
+            for (Block site : sites) {
+                site.getWorld().playSound(site.getLocation().add(0.5, 0.5, 0.5),
+                        sg.getPlaceSound(), SoundCategory.BLOCKS, 0.8f, 1.0f);
+            }
         }
     }
 
