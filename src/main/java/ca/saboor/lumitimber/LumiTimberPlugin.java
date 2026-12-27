@@ -238,7 +238,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         player.getPersistentDataContainer().set(lastChopKey, PersistentDataType.LONG, System.currentTimeMillis());
 
         // Fell the tree and initiate falling animation
-        Vector initialFallDir = initial.getLocation().toVector().subtract(player.getLocation().toVector()).setY(0);
+        Vector initialFallDir = TimberAnimation.awayFrom(initial.getLocation(), player.getLocation());
         fellTree(initial, tree, snapshots, tool, player, initialFallDir, true, 0);
     }
 

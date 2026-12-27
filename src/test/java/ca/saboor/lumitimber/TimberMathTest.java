@@ -1,5 +1,7 @@
 package ca.saboor.lumitimber;
 
+import org.bukkit.Location;
+import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -9,8 +11,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class TimberMathTest {
 
     @Test
+    void aimUsesTheStumpCenterEvenAtNegativeCoordinates() {
+        Location stump = new Location(null, -4, 64, 8);
+        assertEquals(new Vector(0, 0, 2), TimberAnimation.awayFrom(stump, new Location(null, -3.5, 63, 6.5)));
+        assertEquals(new Vector(-2, 0, 0), TimberAnimation.awayFrom(stump, new Location(null, -1.5, 66, 8.5)));
+    }
+
+    @Test
+    void terrainProbeFollowsTheCenterOfTheTiltedLog() {
+        Vector3f corner = new Vector3f(-0.5f, 8, -0.5f);
+        for (int heading = 0; heading < 360; heading += 45) {
+            float dx = (float) Math.sin(Math.toRadians(heading));
+            float dz = (float) Math.cos(Math.toRadians(heading));
+            Quaternionf rotation = new Quaternionf().rotationAxis((float) Math.toRadians(90), dz, 0, -dx);
+            Vector3f center = TimberAnimation.rotateBlockCenter(corner, rotation);
+            assertEquals(8.5 * dx, center.x, 1e-5);
+            assertEquals(0, center.y, 1e-5);
+            assertEquals(8.5 * dz, center.z, 1e-5);
+        }
+        assertEquals(new Vector3f(-0.5f, 8, -0.5f), corner);
+    }
+
+    @Test
     void testRotationAxisCalculation() {
-        // Player at (0, 0), cut block at (0, 5) -> falls North (dz = 5)
+        // Player at (0, 0), cut block at (0, 5) -> falls South (dz = 5)
         // Fall direction: (0, 0, 1)
         Vector3f fallDir = new Vector3f(0f, 0f, 1f).normalize();
 

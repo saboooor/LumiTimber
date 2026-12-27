@@ -133,7 +133,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
     static float[] transform(Vector3f offset, Quaternionf rotation) {
         // Send the exact server-rotated block center. A client bone convention
         // must never be able to reverse the falling path or damage alignment.
-        Vector3f position = rotation.transform(new Vector3f(offset).add(0.5f, 0.5f, 0.5f));
+        Vector3f position = center(offset, rotation);
         Vector3f euler = rotation.getEulerAnglesXYZ(new Vector3f());
         float degrees = (float) (180 / Math.PI);
         // Bedrock model coordinates reverse the horizontal axes and use 16 units/block.
@@ -142,7 +142,7 @@ final class BedrockTreeRenderer implements AutoCloseable {
     }
 
     static Vector3f center(Vector3f offset, Quaternionf rotation) {
-        return rotation.transform(new Vector3f(offset).add(0.5f, 0.5f, 0.5f));
+        return TimberAnimation.rotateBlockCenter(offset, rotation);
     }
 
     private static float[] orientation(Quaternionf rotation) {
