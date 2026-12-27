@@ -229,6 +229,25 @@ class TreeDetectorTest {
     }
 
     @Test
+    void radiusUsesNearestTrunkHeightAndIncludesLeavesOnOutlyingBranches() {
+        var world = new MockWorld();
+        for (int y = 60; y <= 70; y++) world.set(0, y, 0, "LOG");
+        world.set(1, 60, 0, "LOG");
+        world.set(1, 59, 0, "LOG"); // Beyond the lower end of the trunk.
+        world.set(1, 70, 0, "LOG");
+        world.set(2, 70, 0, "LEAF"); // Within one block of the branch only.
+        world.set(0, 71, 0, "LEAF");
+        world.set(0, 72, 0, "LEAF"); // Beyond the upper end of the trunk.
+        var def = new TreeDetector.Definition("tree", Set.of("LOG"), Set.of("LEAF"), "SAPLING", 1, 1, false);
+        var options = new TreeDetector.Options(20, 1, false, true, false, Set.of());
+        var tree = detector.detect(world, new TreeDetector.Pos(0, 64, 0), List.of(def), options);
+        assertNotNull(tree);
+        assertEquals(13, tree.logs().size());
+        assertFalse(tree.logs().contains(new TreeDetector.Pos(1, 59, 0)));
+        assertEquals(Set.of(new TreeDetector.Pos(2, 70, 0), new TreeDetector.Pos(0, 71, 0)), tree.leaves());
+    }
+
+    @Test
     void sharedOakLogsDoNotGiveAzaleasOakBranchAndLeafRadii() {
         var azalea = new TreeDetector.Definition("azalea", Set.of("OAK_LOG"), Set.of("AZALEA_LEAVES"),
                 "AZALEA", 3, 4, false);

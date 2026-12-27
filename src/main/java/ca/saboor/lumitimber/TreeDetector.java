@@ -98,6 +98,20 @@ public final class TreeDetector {
         return world.available(p) && materials.contains(world.material(p)) && !world.placed(p);
     }
 
+    // Every Y between the two ends belongs to the trunk. Clamp to the nearest log.
+    private static boolean nearTrunk(Pos p, Pos cut, int minY, int maxY, double radiusSq) {
+        double x = (double) p.x - cut.x, z = (double) p.z - cut.z;
+        double y = (double) p.y - Math.clamp(p.y, minY, maxY);
+        return x * x + y * y + z * z <= radiusSq;
+    }
+
+    private static boolean nearBranch(Pos p, List<Pos> branches, double radiusSq, double radius) {
+        for (Pos branch : branches) {
+            if (p.isWithin(branch, radiusSq, radius)) return true;
+        }
+        return false;
+    }
+
     Tree detectDomino(Access world, Pos struck, List<Definition> definitions, Options options) {
         return detect(world, struck, definitions, options, options.upwards);
     }
@@ -133,8 +147,7 @@ public final class TreeDetector {
 
         LinkedHashSet<Pos> logs = new LinkedHashSet<>();
         logs.add(start);
-        List<Pos> trunk = new ArrayList<>();
-        trunk.add(start);
+        int minY = start.y, maxY = start.y;
 
         // 1. Collect straight trunk upwards (and downwards if upwards-only is false)
         int[] directions = options.upwards ? new int[]{1} : new int[]{1, -1};
@@ -145,15 +158,16 @@ public final class TreeDetector {
                 if (!matches(world, p, definition.logs)) break;
                 if (logs.size() >= options.maxLogs) return null;
                 logs.add(p);
-                trunk.add(p);
+                if (direction == 1) maxY = p.y;
+                else minY = p.y;
             }
         }
 
-        // 2. Search branches branching out from the trunk
+        // 2. Collect branches within reach of the straight trunk
         double radiusSq = definition.branchRadius * definition.branchRadius * (options.upwards ? 1.0 : 1.5);
-        double maxDist = Math.sqrt(radiusSq);
-        ArrayDeque<Pos> queue = new ArrayDeque<>(trunk);
-        Set<Pos> visited = new HashSet<>(trunk);
+        List<Pos> branches = new ArrayList<>();
+        ArrayDeque<Pos> queue = new ArrayDeque<>(logs);
+        Set<Pos> visited = new HashSet<>(logs);
         while (!queue.isEmpty()) {
             Pos p = queue.removeFirst();
             int[][] deltas = options.upwards ? UP : ALL;
@@ -161,20 +175,11 @@ public final class TreeDetector {
                 Pos next = p.add(delta[0], delta[1], delta[2]);
                 if (!visited.add(next) || !matches(world, next, definition.logs)) continue;
 
-                boolean withinTrunk = false;
-                for (Pos t : trunk) {
-                    if (next.isWithin(t, radiusSq, maxDist)) {
-                        withinTrunk = true;
-                        break;
-                    }
-                }
-                if (!withinTrunk) continue;
-
-                if (logs.size() >= options.maxLogs) return null; // Abort if exceeding limit (e.g. building of logs)
+                if (!nearTrunk(next, start, minY, maxY, radiusSq)) continue;
+                if (logs.size() >= options.maxLogs) return null;
                 logs.add(next);
-                if (!options.upwards || next.y >= start.y) {
-                    queue.addLast(next);
-                }
+                branches.add(next);
+                queue.addLast(next);
             }
         }
 
@@ -187,7 +192,6 @@ public final class TreeDetector {
         int maxLeaves = Math.multiplyExact(options.maxLogs, 8);
         int[][] leafOffsets = definition.diagonalLeaves ? ALL : FACES;
 
-        List<Pos> logList = new ArrayList<>(logs);
         int leafRadius = definition.leafRadius;
         double leafRadiusSq = (double) leafRadius * leafRadius;
         // Adjacent leaves can share the same negative border check.
@@ -199,14 +203,8 @@ public final class TreeDetector {
                 Pos next = p.add(delta[0], delta[1], delta[2]);
                 if (!visited.add(next) || !matches(world, next, definition.leaves)) continue;
 
-                boolean withinLog = false;
-                for (Pos logPos : logList) {
-                    if (next.isWithin(logPos, leafRadiusSq, leafRadius)) {
-                        withinLog = true;
-                        break;
-                    }
-                }
-                if (!withinLog) continue;
+                if (!nearTrunk(next, start, minY, maxY, leafRadiusSq)
+                        && !nearBranch(next, branches, leafRadiusSq, leafRadius)) continue;
 
                 // Border check: if leaf touches an un-detected log, it belongs to another tree/structure
                 boolean bordersOtherTree = false;
