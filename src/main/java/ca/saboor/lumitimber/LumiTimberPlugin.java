@@ -4,7 +4,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.type.Leaves;
 import org.bukkit.command.*;
@@ -163,10 +162,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
-        protectedSaplings.replaced(event.getBlockPlaced());
-        if (isTreeMaterial(event.getBlockPlaced())) {
-            placed.set(event.getBlockPlaced(), true);
-        }
+        Block block = event.getBlockPlaced();
+        protectedSaplings.replaced(block);
+        if (isTreeMaterial(block)) placed.set(block, true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -178,19 +176,17 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
-        for (Block b : event.blockList()) {
-            if (isTreeMaterial(b)) {
-                placed.set(b, false);
-            }
-        }
+        clearExplodedMarkers(event.blockList());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
-        for (Block b : event.blockList()) {
-            if (isTreeMaterial(b)) {
-                placed.set(b, false);
-            }
+        clearExplodedMarkers(event.blockList());
+    }
+
+    private void clearExplodedMarkers(List<Block> blocks) {
+        for (Block block : blocks) {
+            if (isTreeMaterial(block)) placed.set(block, false);
         }
     }
 

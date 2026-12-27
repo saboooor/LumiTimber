@@ -69,8 +69,8 @@ public record Settings(
         for (String key : section.getKeys(false)) {
             ConfigurationSection t = section.getConfigurationSection(key);
             if (t == null) throw new IllegalArgumentException("trees." + key + " must be a configuration section.");
-            Set<String> logs = materials(t.getStringList("logs"), false);
-            Set<String> leaves = materials(t.getStringList("leaves"), false);
+            Set<String> logs = materials(t.getStringList("logs"));
+            Set<String> leaves = materials(t.getStringList("leaves"));
             if (logs.isEmpty() || leaves.isEmpty()) {
                 continue;
             }
@@ -95,7 +95,7 @@ public record Settings(
         boolean upwardsOnly = c.getBoolean("detection.upwards-only", true);
         boolean destroyLeaves = c.getBoolean("detection.destroy-leaves", true);
         boolean requireCutBase = c.getBoolean("detection.require-cut-base", false);
-        Set<String> soil = materials(c.getStringList("replant.soil"), false);
+        Set<String> soil = materials(c.getStringList("replant.soil"));
 
         TreeDetector.Options detectionOptions = new TreeDetector.Options(
                 maxLogs, minLeaves, upwardsOnly, destroyLeaves, requireCutBase, soil
@@ -161,15 +161,12 @@ public record Settings(
         return value;
     }
 
-    private static Set<String> materials(List<String> names, boolean strict) {
+    private static Set<String> materials(List<String> names) {
         Set<String> result = new LinkedHashSet<>();
         for (String name : names) {
             Material m = Material.matchMaterial(name);
-            if (m != null && m.isBlock()) {
-                result.add(m.name());
-            } else if (strict) {
-                throw new IllegalArgumentException("Invalid block material: " + name);
-            }
+            // The bundled definitions include blocks unavailable on older Paper builds.
+            if (m != null && m.isBlock()) result.add(m.name());
         }
         return result;
     }
