@@ -258,7 +258,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
         // Take over the original break even if an external listener invalidates the snapshot.
         event.setCancelled(true);
-        if (!protection.allows(snapshots, player, initial)) return;
+        var harvest = protection.check(snapshots, player, event);
+        if (harvest == null) return;
         if (!player.isOnline() || player.getWorld() != world || player.getGameMode() != GameMode.SURVIVAL
                 || !held.stillHeld(inventory)) return;
 
@@ -267,7 +268,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
         // Fell the tree and initiate falling animation
         Vector initialFallDir = TimberAnimation.awayFrom(initial.getLocation(), player.getLocation());
-        fellTree(initial, tree, snapshots, held, player, initialFallDir, 0);
+        fellTree(initial, tree, harvest, held, player, initialFallDir, 0);
     }
 
     private TreeDetector.Access access(World world) {
@@ -307,7 +308,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
      * Executes the felling of a detected tree: removes blocks, plays chop feedback,
      * damages tool (if direct chop), drops loot / starts animation, and handles domino cascading.
      */
-    void fellTree(Block initial, TreeDetector.Tree tree, Map<Block, BlockData> snapshots,
+    void fellTree(Block initial, TreeDetector.Tree tree, TreeProtection.Harvest harvest,
                   ChopTool tool, Player player, Vector fallDirection, int chainDepth) {
         World world = initial.getWorld();
 
@@ -320,12 +321,13 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             world.spawnParticle(Particle.BLOCK, initial.getLocation().add(0.5, 0.5, 0.5), 16, 0.25, 0.25, 0.25, initial.getBlockData());
         }
 
-        // Gather drops and construct animation pieces
+        // Another listener may have already handled drops for individual blocks.
+        var snapshots = harvest.blocks();
         List<TimberAnimation.Piece> pieces = new ArrayList<>(snapshots.size());
         for (var entry : snapshots.entrySet()) {
             Block b = entry.getKey();
             boolean isLog = tree.logs().contains(new TreeDetector.Pos(b.getX(), b.getY(), b.getZ()));
-            List<ItemStack> drops = (isLog || settings.leafDrops())
+            List<ItemStack> drops = (isLog || settings.leafDrops()) && !harvest.suppressedDrops().contains(b)
                     ? new ArrayList<>(tool != null ? b.getDrops(tool.item(), player) : b.getDrops())
                     : new ArrayList<>();
             pieces.add(new TimberAnimation.Piece(b.getLocation(), entry.getValue(), drops, isLog));
@@ -398,7 +400,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         Map<Block, BlockData> snapshots = snapshot(world, access, targetTree);
 
         // A domino impact has no original break event, so check every block.
-        if (player != null && !protection.allows(snapshots, player, null)) return;
+        var harvest = player == null ? new TreeProtection.Harvest(snapshots, Set.of())
+                : protection.check(snapshots, player, null);
+        if (harvest == null) return;
 
         // Sound cue for domino collision crack
         if (settings.sounds()) {
@@ -407,7 +411,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
 
         // Domino fall inherits the impact impulse vector
-        fellTree(baseBlock, targetTree, snapshots, null, player, impulseDir, chainDepth + 1);
+        fellTree(baseBlock, targetTree, harvest, null, player, impulseDir, chainDepth + 1);
     }
 
     private void replantSapling(TreeDetector.Tree tree, Block initial, List<TimberAnimation.Piece> pieces) {

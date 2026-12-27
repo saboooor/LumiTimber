@@ -6,7 +6,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.plugin.PluginManager;
 
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /** Runs on the server thread. Listeners may change any earlier block during a later probe. */
 final class TreeProtection {
@@ -21,15 +23,20 @@ final class TreeProtection {
 
     boolean probing() { return probing; }
 
-    boolean allows(Map<Block, BlockData> snapshots, Player player, Block original) {
+    record Harvest(Map<Block, BlockData> blocks, Set<Block> suppressedDrops) {}
+
+    Harvest check(Map<Block, BlockData> snapshots, Player player, BlockBreakEvent original) {
+        Set<Block> suppressed = new HashSet<>();
+        if (original != null && !original.isDropItems()) suppressed.add(original.getBlock());
         probing = true;
         try {
             for (Block block : snapshots.keySet()) {
-                if (block.equals(original)) continue;
-                if (!loaded(block)) return false;
+                if (original != null && block.equals(original.getBlock())) continue;
+                if (!loaded(block)) return null;
                 BlockBreakEvent check = new BlockBreakEvent(block, player);
                 events.callEvent(check);
-                if (check.isCancelled()) return false;
+                if (check.isCancelled()) return null;
+                if (!check.isDropItems()) suppressed.add(block);
             }
         } finally {
             probing = false;
@@ -39,10 +46,10 @@ final class TreeProtection {
         for (var entry : snapshots.entrySet()) {
             Block block = entry.getKey();
             if (!loaded(block) || !block.getBlockData().matches(entry.getValue()) || placed.contains(block)) {
-                return false;
+                return null;
             }
         }
-        return true;
+        return new Harvest(snapshots, suppressed);
     }
 
     private static boolean loaded(Block block) {

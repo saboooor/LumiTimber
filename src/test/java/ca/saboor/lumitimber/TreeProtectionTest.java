@@ -13,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -25,6 +26,7 @@ class TreeProtectionTest {
     private final World world = mock(World.class);
     private final Map<Block, BlockData> snapshots = new LinkedHashMap<>();
     private final Block cut = mock(Block.class);
+    private final BlockBreakEvent original = new BlockBreakEvent(cut, player);
     private final Block branch = mock(Block.class);
     private final Block leaf = mock(Block.class);
 
@@ -43,13 +45,27 @@ class TreeProtectionTest {
 
     @Test
     void skipsOnlyTheOriginalBreakAndChecksEveryDominoBlock() {
-        assertTrue(protection.allows(snapshots, player, cut));
-        assertTrue(protection.allows(snapshots, player, null));
+        assertNotNull(protection.check(snapshots, player, original));
+        assertNotNull(protection.check(snapshots, player, null));
         var checks = ArgumentCaptor.forClass(BlockBreakEvent.class);
         verify(events, times(5)).callEvent(checks.capture());
         assertEquals(List.of(branch, leaf, cut, branch, leaf),
                 checks.getAllValues().stream().map(BlockBreakEvent::getBlock).toList());
         assertFalse(protection.probing());
+    }
+
+    @Test
+    void remembersSuppressedDropsOnTheCutAndOnIndividualProbes() {
+        original.setDropItems(false);
+        doAnswer(call -> {
+            var event = call.<BlockBreakEvent>getArgument(0);
+            if (event.getBlock() == leaf) event.setDropItems(false);
+            return null;
+        }).when(events).callEvent(any());
+        var direct = protection.check(snapshots, player, original);
+        assertEquals(Set.of(cut, leaf), direct.suppressedDrops());
+        var domino = protection.check(snapshots, player, null);
+        assertEquals(Set.of(leaf), domino.suppressedDrops());
     }
 
     @Test
@@ -61,7 +77,7 @@ class TreeProtectionTest {
             }
             return null;
         }).when(events).callEvent(any());
-        assertFalse(protection.allows(snapshots, player, cut));
+        assertNull(protection.check(snapshots, player, original));
         assertFalse(protection.probing());
     }
 
@@ -71,7 +87,7 @@ class TreeProtectionTest {
             when(placed.contains(cut)).thenReturn(true);
             return null;
         }).when(events).callEvent(any());
-        assertFalse(protection.allows(snapshots, player, cut));
+        assertNull(protection.check(snapshots, player, original));
     }
 
     @Test
@@ -80,7 +96,7 @@ class TreeProtectionTest {
             when(world.isChunkLoaded(-1, 0)).thenReturn(false);
             return null;
         }).when(events).callEvent(any());
-        assertFalse(protection.allows(snapshots, player, cut));
+        assertNull(protection.check(snapshots, player, original));
         verify(cut, never()).getBlockData();
         verifyNoInteractions(placed);
     }
@@ -91,9 +107,9 @@ class TreeProtectionTest {
             call.<BlockBreakEvent>getArgument(0).setCancelled(true);
             return null;
         }).doThrow(new IllegalStateException("listener")).when(events).callEvent(any());
-        assertFalse(protection.allows(snapshots, player, null));
+        assertNull(protection.check(snapshots, player, null));
         assertFalse(protection.probing());
-        assertThrows(IllegalStateException.class, () -> protection.allows(snapshots, player, null));
+        assertThrows(IllegalStateException.class, () -> protection.check(snapshots, player, null));
         assertFalse(protection.probing());
         verify(events, times(2)).callEvent(any());
     }

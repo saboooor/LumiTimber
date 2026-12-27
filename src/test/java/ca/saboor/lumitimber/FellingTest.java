@@ -80,13 +80,24 @@ class FellingTest {
         }
     }
 
-    private void fell() {
+    private void fell(Block... suppressed) {
         var oak = new TreeDetector.Definition("oak", Set.of("OAK_LOG"), Set.of("OAK_LEAVES"), "OAK_SAPLING", 4, 4, false);
         var tree = new TreeDetector.Tree(oak, Set.of(new Pos(0, 64, 0), new Pos(0, 65, 0)), Set.of());
         try (var materials = mockStatic(Material.class)) {
             materials.when(() -> Material.matchMaterial("OAK_SAPLING")).thenReturn(Material.OAK_SAPLING);
-            plugin.fellTree(cut, tree, blocks, new LumiTimberPlugin.ChopTool(2, tool), player, new Vector(1, 0, 0), 0);
+            var harvest = new TreeProtection.Harvest(blocks, Set.of(suppressed));
+            plugin.fellTree(cut, tree, harvest, new LumiTimberPlugin.ChopTool(2, tool), player, new Vector(1, 0, 0), 0);
         }
+    }
+
+    @Test
+    void suppressedBlocksStillFallWithoutDuplicatingAnotherPluginsLoot() {
+        fell(cut);
+        verify(cut, never()).getDrops(tool, player);
+        verify(cut).setType(Material.AIR, false);
+        verify(world, never()).dropItemNaturally(any(), eq(first));
+        verify(world).dropItemNaturally(upper.getLocation(), second);
+        verify(tool).damage(2, player);
     }
 
     @Test
