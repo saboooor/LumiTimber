@@ -6,8 +6,8 @@ description: Lightweight natural tree detection and animated timber felling usin
 author: saboor
 commands:
   timber:
-    description: Toggle tree felling or reload LumiTimber
-    usage: /timber [toggle|reload|bedrockstatus|bedrocktest|bedrocktinttest]
+    description: Check or toggle tree felling and manage LumiTimber
+    usage: /timber [toggle|status|reload|bedrockstatus|bedrocktest|bedrocktinttest]
     aliases: [lumitimber]
 permissions:
   lumitimber.chop:

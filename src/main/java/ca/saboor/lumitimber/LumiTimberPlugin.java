@@ -130,6 +130,14 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         return settings.damagePerLog() ? logs : 1;
     }
 
+    private long cooldownRemaining(Player player) {
+        if (settings.cooldownTicks() == 0 || player.hasPermission("lumitimber.bypass.cooldown")) return 0;
+        Long last = player.getPersistentDataContainer().get(lastChopKey, PersistentDataType.LONG);
+        long now = System.currentTimeMillis();
+        if (last == null || last < 0 || last > now) return 0;
+        return Math.max(0, settings.cooldownTicks() * 50L - (now - last));
+    }
+
     record ChopTool(int slot, ItemStack item) {
         boolean stillHeld(PlayerInventory inventory) {
             return inventory.getHeldItemSlot() == slot && item.equals(inventory.getItemInMainHand());
@@ -231,14 +239,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         ItemStack tool = inventory.getItemInMainHand();
         if (settings.requireAxe() && !Tag.ITEMS_AXES.isTagged(tool.getType())) return;
 
-        // Cooldown check
-        if (settings.cooldownTicks() > 0 && !player.hasPermission("lumitimber.bypass.cooldown")) {
-            long now = System.currentTimeMillis();
-            Long last = player.getPersistentDataContainer().get(lastChopKey, PersistentDataType.LONG);
-            if (last != null && now - last < settings.cooldownTicks() * 50L) {
-                return;
-            }
-        }
+        if (cooldownRemaining(player) > 0) return;
 
         World world = initial.getWorld();
         TreeDetector.Access access = access(world);
@@ -460,6 +461,23 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         animation.clean(event.getEntities());
     }
 
+    private void sendStatus(Player player, boolean disabled) {
+        String world = player.getWorld().getName();
+        boolean blocked = settings.disabledWorlds().contains(world);
+        long remaining = cooldownRemaining(player);
+        String cooldown = remaining == 0 ? "Cooldown ready" : "Cooldown " + ((remaining + 999) / 1000) + "s left";
+        player.sendMessage(Component.text("Tree felling " + (disabled ? "off" : "on")
+                + " | " + world + (blocked ? " disabled" : " enabled") + " | " + cooldown,
+                disabled || blocked || remaining > 0 ? NamedTextColor.YELLOW : NamedTextColor.GREEN));
+        String stance = switch (settings.toppleMode()) {
+            case ALWAYS -> "Standing or sneaking";
+            case SNEAKING -> "Sneak to fell";
+            case NOT_SNEAKING -> "Stand to fell";
+        };
+        player.sendMessage(Component.text("Survival only | " + (settings.requireAxe() ? "Axe required" : "Any tool")
+                + " | " + stance));
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String action = args.length == 0 ? "toggle" : args[0].toLowerCase(Locale.ROOT);
@@ -513,9 +531,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             return true;
         }
 
-        if (action.equals("toggle")) {
+        if (action.equals("toggle") || action.equals("status")) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(Component.text("Only players can toggle tree felling.", NamedTextColor.RED));
+                sender.sendMessage(Component.text("Run this command as a player.", NamedTextColor.RED));
                 return true;
             }
             if (!player.hasPermission("lumitimber.chop")) {
@@ -525,7 +543,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
             var pdc = player.getPersistentDataContainer();
             boolean currentlyDisabled = pdc.has(toggleKey);
-            if (currentlyDisabled) {
+            if (action.equals("status")) {
+                sendStatus(player, currentlyDisabled);
+            } else if (currentlyDisabled) {
                 pdc.remove(toggleKey);
                 player.sendMessage(Component.text("Tree felling enabled.", NamedTextColor.GREEN));
             } else {
@@ -535,7 +555,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             return true;
         }
 
-        sender.sendMessage(Component.text("Usage: /" + label + " [toggle|reload|bedrockstatus|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
+        sender.sendMessage(Component.text("Usage: /" + label + " [toggle|status|reload|bedrockstatus|bedrocktest|bedrocktinttest]", NamedTextColor.RED));
         return true;
     }
 
@@ -547,7 +567,10 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
         if (args.length != 1) return List.of();
         List<String> options = new ArrayList<>();
-        options.add("toggle");
+        if (sender instanceof Player && sender.hasPermission("lumitimber.chop")) {
+            options.add("toggle");
+            options.add("status");
+        }
         if (sender.hasPermission("lumitimber.reload")) {
             options.add("reload");
         }

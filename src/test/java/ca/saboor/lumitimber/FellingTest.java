@@ -9,8 +9,6 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataContainer;
-import org.bukkit.plugin.PluginManager;
-import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,13 +21,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class FellingTest {
-    private final LumiTimberPlugin plugin = mock(LumiTimberPlugin.class, CALLS_REAL_METHODS);
+    private LumiTimberPlugin plugin;
     private final World world = mock(World.class);
     private final Player player = mock(Player.class);
     private final PlayerInventory inventory = mock(PlayerInventory.class);
@@ -42,23 +39,12 @@ class FellingTest {
 
     @BeforeEach
     void setup(@TempDir Path dir) throws IOException {
-        Files.writeString(dir.resolve("config.yml"), """
+        plugin = PluginTestSupport.enable(dir, """
                 trees: {}
                 effects: {sounds: false, particles: false}
                 animation: {enabled: false}
                 replant: {enabled: true}
                 """);
-        var server = mock(Server.class);
-        when(server.getPluginManager()).thenReturn(mock(PluginManager.class));
-        when(server.getScheduler()).thenReturn(mock(BukkitScheduler.class));
-        doReturn(server).when(plugin).getServer();
-        doReturn(mock(Logger.class)).when(plugin).getLogger();
-        doReturn("lumitimber").when(plugin).namespace();
-        doReturn(dir.toFile()).when(plugin).getDataFolder();
-        doReturn(null).when(plugin).getResource("config.yml");
-        doReturn(null).when(plugin).getCommand("timber");
-        doNothing().when(plugin).saveDefaultConfig();
-        plugin.onEnable();
 
         when(player.getInventory()).thenReturn(inventory);
         when(inventory.getItemInMainHand()).thenReturn(tool);

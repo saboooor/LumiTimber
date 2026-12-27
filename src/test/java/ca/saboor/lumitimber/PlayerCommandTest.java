@@ -1,0 +1,97 @@
+package ca.saboor.lumitimber;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class PlayerCommandTest {
+    private final Player player = mock(Player.class);
+    private final PersistentDataContainer data = mock(PersistentDataContainer.class);
+    private final World world = mock(World.class);
+    private LumiTimberPlugin plugin;
+    private NamespacedKey disabled;
+    private NamespacedKey lastChop;
+
+    @BeforeEach
+    void setup(@TempDir Path dir) throws IOException {
+        plugin = PluginTestSupport.enable(dir, """
+                trees: {}
+                disabled-worlds: [lobby]
+                topple-mode: SNEAKING
+                cooldown-ticks: 1200
+                """);
+        disabled = new NamespacedKey(plugin, "disabled");
+        lastChop = new NamespacedKey(plugin, "last_chop");
+        when(world.getName()).thenReturn("forest");
+        when(player.getWorld()).thenReturn(world);
+        when(player.hasPermission("lumitimber.chop")).thenReturn(true);
+        when(player.getPersistentDataContainer()).thenReturn(data);
+    }
+
+    private String run(CommandSender sender, String... args) {
+        clearInvocations(sender);
+        assertTrue(plugin.onCommand(sender, null, "timber", args));
+        var messages = ArgumentCaptor.forClass(Component.class);
+        verify(sender, atLeastOnce()).sendMessage(messages.capture());
+        return String.join("\n", messages.getAllValues().stream().map(c -> ((TextComponent) c).content()).toList());
+    }
+
+    @Test
+    void statusReportsToggleWorldRequirementsAndCooldownWithoutChangingThem() {
+        when(world.getName()).thenReturn("lobby");
+        when(data.has(disabled)).thenReturn(true);
+        when(data.get(lastChop, PersistentDataType.LONG)).thenReturn(System.currentTimeMillis());
+        String status = run(player, "STATUS");
+        assertTrue(status.contains("Tree felling off"));
+        assertTrue(status.contains("lobby disabled"));
+        assertTrue(status.contains("s left"));
+        assertTrue(status.contains("Survival only | Axe required | Sneak to fell"));
+        verify(data).has(disabled);
+        verify(data).get(lastChop, PersistentDataType.LONG);
+        verifyNoMoreInteractions(data);
+    }
+
+    @Test
+    void bypassAndClockRollbackDoNotReportAnActiveCooldown() {
+        when(data.get(lastChop, PersistentDataType.LONG)).thenReturn(Long.MAX_VALUE);
+        assertTrue(run(player, "status").contains("Cooldown ready"));
+        when(data.get(lastChop, PersistentDataType.LONG)).thenReturn(System.currentTimeMillis());
+        when(player.hasPermission("lumitimber.bypass.cooldown")).thenReturn(true);
+        assertTrue(run(player, "status").contains("Tree felling on | forest enabled | Cooldown ready"));
+    }
+
+    @Test
+    void permissionsAndPlayerOnlyCompletionMatchExecution() {
+        assertEquals(List.of("status"), plugin.onTabComplete(player, null, "timber", new String[]{"st"}));
+        when(player.hasPermission("lumitimber.chop")).thenReturn(false);
+        assertTrue(plugin.onTabComplete(player, null, "timber", new String[]{"st"}).isEmpty());
+        assertTrue(run(player, "status").contains("permission"));
+        assertTrue(run(mock(CommandSender.class), "status").contains("as a player"));
+        verifyNoInteractions(data);
+    }
+
+    @Test
+    void noArgumentsStillToggleThePreference() {
+        assertTrue(run(player).contains("disabled"));
+        verify(data).set(disabled, PersistentDataType.BYTE, (byte) 1);
+        when(data.has(disabled)).thenReturn(true);
+        assertTrue(run(player, "toggle").contains("enabled"));
+        verify(data).remove(disabled);
+    }
+}
