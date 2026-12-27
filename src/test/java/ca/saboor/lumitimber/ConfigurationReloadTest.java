@@ -26,10 +26,31 @@ class ConfigurationReloadTest {
     void loadInitialConfig() throws IOException {
         config = directory.resolve("config.yml");
         doReturn(directory.toFile()).when(plugin).getDataFolder();
-        doAnswer(ignored -> new ByteArrayInputStream("trees: {}\ncooldown-ticks: 15\n".getBytes(StandardCharsets.UTF_8)))
+        doAnswer(ignored -> new ByteArrayInputStream(
+                "trees: {}\ncooldown-ticks: 15\ntopple-mode: ALWAYS\n".getBytes(StandardCharsets.UTF_8)))
                 .when(plugin).getResource("config.yml");
         Files.writeString(config, "bedrock:\n  enabled: false\n");
         plugin.reloadConfig();
+    }
+
+    @Test
+    void explicitLegacySneakRuleWinsOverBundledDefaultsOnly() throws IOException {
+        Files.writeString(config, "sneak-only: true\n");
+        plugin.reloadConfig();
+        assertEquals(Settings.ToppleMode.SNEAKING, Settings.load(plugin.getConfig()).toppleMode());
+        Files.writeString(config, "sneak-only: true\ntopple-mode: not_sneaking\n");
+        plugin.reloadConfig();
+        assertEquals(Settings.ToppleMode.NOT_SNEAKING, Settings.load(plugin.getConfig()).toppleMode());
+    }
+
+    @Test
+    void typoCannotSilentlyEnableFellingInEveryStance() throws IOException {
+        FileConfiguration initial = plugin.getConfig();
+        Files.writeString(config, "topple-mode: sneeking\n");
+        var error = assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+        assertTrue(error.getMessage().contains("topple-mode"));
+        assertSame(initial, plugin.getConfig());
+        assertEquals(Settings.ToppleMode.ALWAYS, Settings.ToppleMode.fromString("unknown"));
     }
 
     @Test

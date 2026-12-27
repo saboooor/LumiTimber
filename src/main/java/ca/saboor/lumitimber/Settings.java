@@ -37,11 +37,16 @@ public record Settings(
         ALWAYS, SNEAKING, NOT_SNEAKING;
 
         public static ToppleMode fromString(String str) {
-            if (str == null) return ALWAYS;
+            return Objects.requireNonNullElse(parse(str), ALWAYS);
+        }
+
+        private static ToppleMode parse(String str) {
+            if (str == null) return null;
             return switch (str.toUpperCase(Locale.ROOT)) {
+                case "ALWAYS", "FALSE" -> ALWAYS;
                 case "SNEAKING", "SNEAK", "TRUE" -> SNEAKING;
                 case "NOT_SNEAKING", "NO_SNEAK" -> NOT_SNEAKING;
-                default -> ALWAYS;
+                default -> null;
             };
         }
     }
@@ -96,10 +101,15 @@ public record Settings(
         );
 
         ToppleMode toppleMode;
-        if (c.contains("topple-mode")) {
-            toppleMode = ToppleMode.fromString(c.getString("topple-mode"));
-        } else {
+        // A bundled topple-mode default must not mask an explicit legacy setting.
+        if (!c.contains("topple-mode", true) && c.contains("sneak-only", true)) {
             toppleMode = c.getBoolean("sneak-only", false) ? ToppleMode.SNEAKING : ToppleMode.ALWAYS;
+        } else {
+            String mode = c.getString("topple-mode");
+            toppleMode = mode == null ? ToppleMode.ALWAYS : ToppleMode.parse(mode.trim());
+            if (toppleMode == null) {
+                throw new IllegalArgumentException("topple-mode must be ALWAYS, SNEAKING or NOT_SNEAKING.");
+            }
         }
 
         return new Settings(
