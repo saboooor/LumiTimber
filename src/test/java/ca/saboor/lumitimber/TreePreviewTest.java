@@ -13,10 +13,15 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -25,6 +30,18 @@ class TreePreviewTest {
     private final World world = mock(World.class);
     private final BlockData log = mock(BlockData.class);
     private final BlockData leaves = mock(BlockData.class);
+
+    @Test
+    void offersEveryPackLeafWithAMatchingLog() throws IOException {
+        var catalog = Files.readAllLines(Path.of("bedrock-prototype/src/main/resources/tree-materials.txt"));
+        var leaves = catalog.stream().filter(name -> name.endsWith("_leaves")).collect(Collectors.toSet());
+        for (var species : TreePreview.SPECIES.values()) {
+            assertTrue(catalog.contains(species.log().name().toLowerCase(Locale.ROOT)));
+            assertTrue(leaves.remove(species.leaves().name().toLowerCase(Locale.ROOT)));
+        }
+        assertTrue(leaves.isEmpty(), leaves::toString);
+        assertEquals(org.bukkit.Material.OAK_LOG, TreePreview.SPECIES.get("flowering_azalea").log());
+    }
 
     @Test
     void layoutUsesUniquePositionsAndFallsAcrossTheView() {

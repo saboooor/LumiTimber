@@ -40,7 +40,8 @@ final class BedrockPrototype implements AutoCloseable {
         String name = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "oak";
         var species = TreePreview.SPECIES.get(name);
         if (!"tree".equalsIgnoreCase(args[1]) || args.length > 3 || species == null) {
-            player.sendMessage(Component.text("Use /timber bedrocktest tree [oak|birch|spruce|cherry].", NamedTextColor.RED));
+            player.sendMessage(Component.text("Use /timber bedrocktest tree [species]. Available trees include "
+                    + String.join(", ", TreePreview.SPECIES.keySet()) + ".", NamedTextColor.RED));
             return;
         }
         if (!settings.animated() || !plugin.getConfig().getBoolean("bedrock.enabled", true)) {

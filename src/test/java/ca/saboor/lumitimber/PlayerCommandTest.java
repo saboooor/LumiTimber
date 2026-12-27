@@ -87,6 +87,17 @@ class PlayerCommandTest {
     }
 
     @Test
+    void previewCompletionIsFilteredByPermissionCommandAndPrefix() {
+        var args = new String[]{"bedrocktest", "tree", "da"};
+        assertTrue(plugin.onTabComplete(player, null, "timber", args).isEmpty());
+        when(player.hasPermission("lumitimber.bedrocktest")).thenReturn(true);
+        assertEquals(List.of("tree"), plugin.onTabComplete(player, null, "timber", new String[]{"bedrocktest", "T"}));
+        assertEquals(List.of("dark_oak"), plugin.onTabComplete(player, null, "timber", args));
+        args[1] = "unknown";
+        assertTrue(plugin.onTabComplete(player, null, "timber", args).isEmpty());
+    }
+
+    @Test
     void noArgumentsStillToggleThePreference() {
         assertTrue(run(player).contains("disabled"));
         verify(data).set(disabled, PersistentDataType.BYTE, (byte) 1);

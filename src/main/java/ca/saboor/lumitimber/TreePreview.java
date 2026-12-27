@@ -6,18 +6,41 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 /** A small synthetic tree for comparing Java and Bedrock from the same viewpoint. */
 record TreePreview(Location origin, Vector direction, List<TimberAnimation.Piece> pieces) {
     record Species(Material log, Material leaves) {}
 
-    static final Map<String, Species> SPECIES = Map.of(
-            "oak", new Species(Material.OAK_LOG, Material.OAK_LEAVES),
-            "birch", new Species(Material.BIRCH_LOG, Material.BIRCH_LEAVES),
-            "spruce", new Species(Material.SPRUCE_LOG, Material.SPRUCE_LEAVES),
-            "cherry", new Species(Material.CHERRY_LOG, Material.CHERRY_LEAVES));
+    static final Map<String, Species> SPECIES = species();
+
+    private static Map<String, Species> species() {
+        Map<String, Species> result = new TreeMap<>();
+        for (String name : List.of("oak", "birch", "spruce", "cherry", "acacia", "dark_oak", "jungle",
+                "mangrove", "pale_oak", "azalea", "flowering_azalea", "yellow_poplar", "orange_poplar", "red_poplar")) {
+            String wood = switch (name) {
+                case "azalea", "flowering_azalea" -> "oak";
+                case "yellow_poplar", "orange_poplar", "red_poplar" -> "poplar";
+                default -> name;
+            };
+            // Older supported Paper builds may lack newer species.
+            Material log = Material.getMaterial(wood.toUpperCase(Locale.ROOT) + "_LOG");
+            Material leaves = Material.getMaterial(name.toUpperCase(Locale.ROOT) + "_LEAVES");
+            if (log != null && leaves != null) result.put(name, new Species(log, leaves));
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    static List<String> suggestions(String[] args) {
+        String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
+        if (args.length == 2) return "tree".startsWith(prefix) ? List.of("tree") : List.of();
+        if (args.length != 3 || !args[1].equalsIgnoreCase("tree")) return List.of();
+        return SPECIES.keySet().stream().filter(name -> name.startsWith(prefix)).toList();
+    }
 
     static TreePreview create(Location viewer, BlockData log, BlockData leaves) {
         Vector forward = viewer.getDirection().setY(0);

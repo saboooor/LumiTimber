@@ -561,6 +561,10 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("bedrocktest")
+                && sender.hasPermission("lumitimber.bedrocktest")) {
+            return TreePreview.suggestions(args);
+        }
         if (args.length >= 2 && args[0].equalsIgnoreCase("bedrocktinttest")
                 && sender.hasPermission("lumitimber.bedrocktest")) {
             return BedrockTintDiagnostic.suggestions(args);

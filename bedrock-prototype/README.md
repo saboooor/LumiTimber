@@ -62,8 +62,11 @@ only. Reconnect and accept the pack to test it on the client.
 
 ## Try a tree
 
-Use `/timber bedrocktest tree` in an open area to preview an oak fall. You can
-also specify `birch`, `spruce` or `cherry`. The 25-piece sample starts eight
+Use `/timber bedrocktest tree` in an open area to preview an oak fall. Use tab
+completion after `tree` to see the species supported by the server. Try
+`/timber bedrocktest tree dark_oak` or `/timber bedrocktest tree flowering_azalea`.
+Newer servers also offer `red_poplar`, `orange_poplar` and `yellow_poplar`.
+The 25-piece sample starts eight
 blocks ahead and falls to your right. It uses the normal Java and Bedrock
 renderers, source biome, timing, terrain checks, bounce and cleanup. Nearby
 players can compare the same fall on both clients. It requires the existing
