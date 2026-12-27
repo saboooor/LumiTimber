@@ -54,24 +54,33 @@ final class PlacedBlocks {
     void set(Block b, boolean placed) {
         var pdc = b.getChunk().getPersistentDataContainer();
         int[] values = pdc.get(key, PersistentDataType.INTEGER_ARRAY);
-        TreeSet<Integer> positions = new TreeSet<>();
-        if (values != null) {
-            for (int value : values) {
-                positions.add(value);
-            }
-        }
-        int pos = position(b);
-        if (placed) {
-            positions.add(pos);
-        } else {
-            positions.remove(pos);
-        }
-
-        if (positions.isEmpty()) {
+        if (values == null && !placed) return;
+        int[] updated = update(values, position(b), placed);
+        if (updated == values) return;
+        if (updated == null) {
             pdc.remove(key);
         } else {
-            pdc.set(key, PersistentDataType.INTEGER_ARRAY, positions.stream().mapToInt(Integer::intValue).toArray());
+            pdc.set(key, PersistentDataType.INTEGER_ARRAY, updated);
         }
     }
-}
 
+    // Chunk data is sorted for contains(). Reuse the input on a no-op so ordinary
+    // breaks do not dirty the chunk or copy every marker back into the PDC.
+    static int[] update(int[] values, int pos, boolean placed) {
+        if (values == null) return placed ? new int[]{pos} : null;
+        int index = Arrays.binarySearch(values, pos);
+        if (placed == (index >= 0)) return values;
+        if (!placed && values.length == 1) return null;
+
+        int split = placed ? -index - 1 : index;
+        int[] result = new int[values.length + (placed ? 1 : -1)];
+        System.arraycopy(values, 0, result, 0, split);
+        if (placed) {
+            result[split] = pos;
+            System.arraycopy(values, split, result, split + 1, values.length - split);
+        } else {
+            System.arraycopy(values, split + 1, result, split, result.length - split);
+        }
+        return result;
+    }
+}
