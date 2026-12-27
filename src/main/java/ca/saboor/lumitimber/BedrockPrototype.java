@@ -120,6 +120,7 @@ final class BedrockPrototype implements AutoCloseable {
                 entity.setPersistent(false);
                 entity.setDisplayWidth(4);
                 entity.setDisplayHeight(4);
+                entity.setInterpolationDuration(2);
                 entity.setTransformation(transform(0));
             });
             if (!display.isValid()) throw new IllegalStateException("Test display spawn cancelled");
@@ -154,7 +155,6 @@ final class BedrockPrototype implements AutoCloseable {
                 }
                 float progress = Math.max(0f, Math.min(1f, (age - 40) / 52f));
                 display.setInterpolationDelay(0);
-                display.setInterpolationDuration(2);
                 display.setTransformation(transform((float) (Math.toRadians(88) * Math.pow(progress, 2.2))));
                 age += 2;
             } catch (RuntimeException exception) {

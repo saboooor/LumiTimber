@@ -5,6 +5,7 @@ import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.BlockDisplay;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -69,9 +70,13 @@ class TreePreviewTest {
         when(scheduler.runTaskTimer(eq(plugin), tick.capture(), eq(1L), eq(1L))).thenReturn(mock(BukkitTask.class));
         var display = mock(BlockDisplay.class);
         when(display.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(display.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
         when(display.isValid()).thenReturn(true);
         when(world.spawn(any(Location.class), eq(BlockDisplay.class),
-                ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenReturn(display);
+                ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenAnswer(call -> {
+            call.<Consumer<BlockDisplay>>getArgument(2).accept(display);
+            return display;
+        });
 
         TreePreview tree = TreePreview.create(new Location(world, 0, 64, 0), log, leaves);
         Settings live = new Settings(List.of(), null, Set.of(), true, Settings.ToppleMode.ALWAYS, true, true,
@@ -88,6 +93,8 @@ class TreePreviewTest {
             assertEquals(0, animation.totalActiveBlocks());
         }
         verify(done).run();
+        verify(display, times(25)).setInterpolationDuration(1);
+        verify(display, times(25 * 29)).setInterpolationDelay(0);
         verify(display, times(25)).remove();
         verify(world, never()).getPlayers();
         verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());

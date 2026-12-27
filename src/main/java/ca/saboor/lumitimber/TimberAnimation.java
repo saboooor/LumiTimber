@@ -50,7 +50,6 @@ final class TimberAnimation implements AutoCloseable {
         final Vector3f rotationAxis;
         final List<DisplayPiece> pieces;
         final Vector3f highestTrunkOffset;
-        final BlockData initialLogData;
         final Player player;
         final Settings settings;
         final int chainDepth;
@@ -67,7 +66,7 @@ final class TimberAnimation implements AutoCloseable {
         float impactAngleRad = 0.0f;
 
         ActiveTreeFall(World world, Location pivot, Location stumpCenter, Vector fallDir, Vector3f rotationAxis,
-                       List<DisplayPiece> pieces, Vector3f highestTrunkOffset, BlockData initialLogData,
+                       List<DisplayPiece> pieces, Vector3f highestTrunkOffset,
                        Player player, Settings settings, int chainDepth, Runnable onComplete) {
             this.world = world;
             this.pivot = pivot;
@@ -76,7 +75,6 @@ final class TimberAnimation implements AutoCloseable {
             this.rotationAxis = rotationAxis;
             this.pieces = pieces;
             this.highestTrunkOffset = highestTrunkOffset;
-            this.initialLogData = initialLogData;
             this.player = player;
             this.settings = settings;
             this.chainDepth = chainDepth;
@@ -128,7 +126,7 @@ final class TimberAnimation implements AutoCloseable {
                     return;
                 }
 
-                applyTransform(currentQ, 1);
+                applyTransform(currentQ);
                 return;
             }
 
@@ -187,11 +185,11 @@ final class TimberAnimation implements AutoCloseable {
                 return;
             }
 
-            applyTransform(currentQ, 1);
+            applyTransform(currentQ);
         }
 
         private void triggerImpact(Quaternionf impactQ, float currentAngle) {
-            applyTransform(impactQ, 1);
+            applyTransform(impactQ);
             if (finished) return; // A carrier teleport can unload the fall or disable the plugin.
             applyImpactEffects();
             applyImpactDamage(impactQ);
@@ -235,7 +233,7 @@ final class TimberAnimation implements AutoCloseable {
             }
         }
 
-        private void applyTransform(Quaternionf q, int interpolationDuration) {
+        private void applyTransform(Quaternionf q) {
             BedrockTreeRenderer renderer = plugin.bedrockTrees();
             boolean attach = waitingForViewer && !renderer.waitingForViewer(world);
             if (attach) waitingForViewer = false;
@@ -248,7 +246,6 @@ final class TimberAnimation implements AutoCloseable {
                 Vector3f translation = q.transform(dp.initialOffset, new Vector3f());
                 Transformation transform = new Transformation(translation, q, scaleOne, identity);
                 dp.display.setInterpolationDelay(0);
-                dp.display.setInterpolationDuration(interpolationDuration);
                 dp.display.setTransformation(transform);
                 if (attach && dp.bedrockCarrier == null) {
                     attachCarrier(renderer, dp, q);
@@ -438,6 +435,7 @@ final class TimberAnimation implements AutoCloseable {
                     d.setDisplayHeight(32.0f);
                     d.setViewRange(1.5f);
                     d.setShadowRadius(0.0f);
+                    d.setInterpolationDuration(1);
                     d.setTransformation(new Transformation(offset, rotIdentity, scaleOne, rotIdentity));
                     // Register the companion before Paper sends the display spawn to Geyser.
                     try {
@@ -464,7 +462,7 @@ final class TimberAnimation implements AutoCloseable {
 
         ActiveTreeFall fall = new ActiveTreeFall(
                 world, pivot, stumpCenter, fallDir, rotationAxis, displayPieces, highestTrunkOffset,
-                pieces.getFirst().data(), player, settings, chainDepth, onComplete
+                player, settings, chainDepth, onComplete
         );
         // Spawn listeners can synchronously close the ticker before this fall is registered.
         if (closed) {

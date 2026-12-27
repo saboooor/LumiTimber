@@ -135,6 +135,8 @@ class BedrockPrototypeTest {
     void expiresAfterTenSeconds() {
         assertTrue(prototype.spawn(player));
         for (int i = 0; i < 100; i++) tick.getValue().run();
+        verify(display).setInterpolationDuration(2);
+        verify(display, times(100)).setInterpolationDelay(0);
         verify(task, never()).cancel();
         tick.getValue().run();
         assertRemoved();
