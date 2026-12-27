@@ -315,16 +315,26 @@ final class TimberAnimation implements AutoCloseable {
 
             Vector knockback = fallDir.clone().normalize().multiply(0.8).setY(0.35);
             for (Player victim : targets.hits()) {
-                if (!ImpactTargets.canHit(victim, world)) continue;
-                victim.damage(settings.damageAmount());
-                // Damage listeners can teleport players or change their game mode.
                 if (finished) return;
-                if (!ImpactTargets.canHit(victim, world)) continue;
-                victim.setVelocity(victim.getVelocity().add(knockback));
-                victim.sendActionBar(net.kyori.adventure.text.Component.text(
-                        "Crushed by a falling tree!",
-                        net.kyori.adventure.text.format.NamedTextColor.RED
-                ));
+                try {
+                    hitPlayer(victim, knockback);
+                } catch (RuntimeException failure) {
+                    plugin.getLogger().log(Level.WARNING, "Could not apply timber impact to a player", failure);
+                }
+            }
+        }
+
+        private void hitPlayer(Player victim, Vector knockback) {
+            if (!ImpactTargets.canHit(victim, world)) return;
+            victim.damage(settings.damageAmount());
+            // Damage listeners can teleport players or change their game mode.
+            if (finished || !ImpactTargets.canHit(victim, world)) return;
+            victim.setVelocity(victim.getVelocity().add(knockback));
+            victim.sendActionBar(net.kyori.adventure.text.Component.text(
+                    "Crushed by a falling tree!",
+                    net.kyori.adventure.text.format.NamedTextColor.RED
+            ));
+            if (settings.sounds()) {
                 world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_HURT, SoundCategory.PLAYERS, 1.0f, 0.9f);
             }
         }

@@ -1,5 +1,6 @@
 package ca.saboor.lumitimber;
 
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Server;
@@ -12,6 +13,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
@@ -170,6 +172,31 @@ class TimberFailureTest {
         advance(20);
         verify(world).dropItemNaturally(any(Location.class), eq(item));
         verify(first).remove();
+        verify(done).run();
+    }
+
+    @Test
+    void failedDamageDoesNotShieldOtherPlayersOrForceSounds() {
+        var leaving = mock(Player.class);
+        var nearby = mock(Player.class);
+        when(settings.damagePlayers()).thenReturn(true);
+        when(settings.damageAmount()).thenReturn(3.0);
+        when(settings.sounds()).thenReturn(false);
+        when(world.getPlayers()).thenReturn(List.of(leaving, nearby));
+        for (Player player : List.of(leaving, nearby)) {
+            when(player.isValid()).thenReturn(true);
+            when(player.getWorld()).thenReturn(world);
+            when(player.getGameMode()).thenReturn(GameMode.SURVIVAL);
+            when(player.getBoundingBox()).thenReturn(new BoundingBox(0, 64, 0, 0.6, 65.8, 0.6));
+        }
+        doThrow(new IllegalStateException("disconnected")).when(leaving).damage(3.0);
+        when(nearby.getVelocity()).thenReturn(new Vector());
+        play(done, mock(ItemStack.class));
+        advance(20);
+        verify(leaving).damage(3.0);
+        verify(nearby).damage(3.0);
+        verify(nearby).setVelocity(any());
+        verify(nearby, never()).getLocation();
         verify(done).run();
     }
 
