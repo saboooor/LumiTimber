@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -109,6 +110,31 @@ class PlayerCommandTest {
         args[3] = "swamp";
         assertTrue(run(player, args).contains("fixed color"));
         verify(player, never()).getLocation();
+    }
+
+    @Test
+    void reloadCheckUsesTheOnDiskFileWithoutPublishingIt() throws IOException {
+        var console = mock(CommandSender.class);
+        String[] args = {"reload", "CH"};
+        assertTrue(plugin.onTabComplete(console, null, "timber", args).isEmpty());
+        assertTrue(run(console, "reload", "check").contains("permission"));
+        when(console.hasPermission("lumitimber.reload")).thenReturn(true);
+        assertEquals(List.of("check"), plugin.onTabComplete(console, null, "timber", args));
+        var before = plugin.getConfig();
+        var file = plugin.getDataFolder().toPath().resolve("config.yml");
+        Files.writeString(file, "trees: {unsupported: {logs: [], leaves: []}}\ndisabled-worlds: [forest, spawn]\n");
+        String result = run(console, "reload", "CHECK");
+        assertTrue(result.contains("Usable tree definitions 0/1 | Disabled worlds 2. No changes applied."));
+        assertTrue(run(console, "reload", "chek").contains("reload [check]"));
+        assertSame(before, plugin.getConfig());
+        assertTrue(run(player, "status").contains("forest enabled"));
+
+        Files.writeString(file, "trees: {}\ndanger: {domino: 'false'}\n");
+        assertTrue(run(console, "reload", "check").contains("danger.domino"));
+        assertSame(before, plugin.getConfig());
+        Files.writeString(file, "trees: {}\ndisabled-worlds: [forest]\n");
+        assertTrue(run(console, "reload").contains("reloaded"));
+        assertTrue(run(player, "status").contains("forest disabled"));
     }
 
     @Test

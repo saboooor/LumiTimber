@@ -52,8 +52,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         return activeConfig;
     }
 
-    @Override
-    public void reloadConfig() {
+    private YamlConfiguration readConfig() {
         // Paper's loadConfiguration logs malformed YAML and returns an empty
         // configuration. Parse strictly and publish only a fully validated file.
         YamlConfiguration candidate = new YamlConfiguration();
@@ -68,6 +67,12 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             throw new IllegalArgumentException("Cannot load config.yml. " + e.getMessage(), e);
         }
 
+        return candidate;
+    }
+
+    @Override
+    public void reloadConfig() {
+        YamlConfiguration candidate = readConfig();
         Settings next = Settings.load(candidate);
         Map<String, List<TreeDetector.Definition>> byLog = new HashMap<>();
         Set<String> leaves = new HashSet<>();
@@ -579,8 +584,20 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
                 return true;
             }
             try {
-                reloadConfig();
-                sender.sendMessage(Component.text("LumiTimber configuration successfully reloaded.", NamedTextColor.GREEN));
+                if (args.length == 1) {
+                    reloadConfig();
+                    sender.sendMessage(Component.text("LumiTimber configuration successfully reloaded.", NamedTextColor.GREEN));
+                } else if (args.length == 2 && args[1].equalsIgnoreCase("check")) {
+                    var candidate = readConfig();
+                    var checked = Settings.load(candidate);
+                    int loaded = checked.trees().size();
+                    int defined = candidate.getConfigurationSection("trees").getKeys(false).size();
+                    sender.sendMessage(Component.text("Valid config.yml. Usable tree definitions " + loaded + "/" + defined
+                            + " | Disabled worlds " + checked.disabledWorlds().size() + ". No changes applied.",
+                            loaded == 0 || loaded < defined ? NamedTextColor.YELLOW : NamedTextColor.GREEN));
+                } else {
+                    sender.sendMessage(Component.text("Use /" + label + " reload [check].", NamedTextColor.RED));
+                }
             } catch (IllegalArgumentException e) {
                 sender.sendMessage(Component.text("Kept previous settings. " + e.getMessage(), NamedTextColor.RED));
             }
@@ -617,6 +634,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 2 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("lumitimber.reload")) {
+            return "check".startsWith(args[1].toLowerCase(Locale.ROOT)) ? List.of("check") : List.of();
+        }
         if (args.length >= 2 && args[0].equalsIgnoreCase("bedrocktest")
                 && sender.hasPermission("lumitimber.bedrocktest")) {
             return TreePreview.suggestions(args);

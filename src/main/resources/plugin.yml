@@ -16,6 +16,7 @@ permissions:
     description: Inspect tree detection without chopping
     default: op
   lumitimber.reload:
+    description: Check or reload the server configuration
     default: op
   lumitimber.bedrocktest:
     default: op
