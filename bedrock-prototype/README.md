@@ -218,6 +218,11 @@ entry, regeneration, and replacing the extension and pack together.
 
 ## Local verification
 
+Gradle `check` and `assemble` verify the three paths in the server ZIP, compare
+the contents with the staged artifacts and check the packaged versions. Run
+`gradle :bedrock-prototype:validateBedrockBundle` to repeat just this check and
+its build dependencies.
+
 ```sh
 python bedrock-prototype/tools/generate_tree_pack.py
 python bedrock-prototype/tools/validate_pack.py

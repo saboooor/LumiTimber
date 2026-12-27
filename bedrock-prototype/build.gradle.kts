@@ -55,4 +55,14 @@ val bedrockBundle = tasks.register<Zip>("bedrockBundle") {
     into("plugins/Geyser-Spigot/packs") { from(resourcePack.flatMap { it.archiveFile }) }
 }
 
-tasks.named("assemble") { dependsOn(bedrockBundle) }
+val validateBedrockBundle = tasks.register<Exec>("validateBedrockBundle") {
+    group = "verification"
+    description = "Check the server ZIP against the staged artifacts and release versions."
+    dependsOn(bedrockBundle)
+    workingDir(projectDir)
+    commandLine("python3", "tools/validate_bundle.py", bedrockBundle.get().archiveFile.get().asFile,
+            rootProject.version, project.version)
+}
+
+tasks.named("assemble") { dependsOn(validateBedrockBundle) }
+tasks.named("check") { dependsOn(validateBedrockBundle) }
