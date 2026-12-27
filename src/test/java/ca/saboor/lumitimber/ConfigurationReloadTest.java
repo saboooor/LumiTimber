@@ -1,0 +1,83 @@
+package ca.saboor.lumitimber;
+
+import org.bukkit.Material;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class ConfigurationReloadTest {
+    @TempDir Path directory;
+    private final LumiTimberPlugin plugin = mock(LumiTimberPlugin.class, CALLS_REAL_METHODS);
+    private Path config;
+
+    @BeforeEach
+    void loadInitialConfig() throws IOException {
+        config = directory.resolve("config.yml");
+        doReturn(directory.toFile()).when(plugin).getDataFolder();
+        doAnswer(ignored -> new ByteArrayInputStream("trees: {}\ncooldown-ticks: 15\n".getBytes(StandardCharsets.UTF_8)))
+                .when(plugin).getResource("config.yml");
+        Files.writeString(config, "bedrock:\n  enabled: false\n");
+        plugin.reloadConfig();
+    }
+
+    @Test
+    void brokenYamlOrMissingFileRetainsActiveConfiguration() throws IOException {
+        FileConfiguration initial = plugin.getConfig();
+        Files.writeString(config, "trees: [");
+        assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+        assertSame(initial, plugin.getConfig());
+        Files.delete(config);
+        assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+        assertSame(initial, plugin.getConfig());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"STICK", "MISSING_SAPLING"})
+    void invalidSaplingKeepsTheActiveConfiguration(String sapling) throws IOException {
+        FileConfiguration initial = plugin.getConfig();
+        Files.writeString(config, """
+                trees:
+                  custom:
+                    logs: [LOG]
+                    leaves: [LEAVES]
+                    sapling: %s
+                """.formatted(sapling));
+        Material block = mock(Material.class);
+        when(block.isBlock()).thenReturn(true);
+        when(block.name()).thenReturn("TEST_BLOCK");
+        Material item = mock(Material.class);
+        try (var materials = mockStatic(Material.class)) {
+            materials.when(() -> Material.matchMaterial("LOG")).thenReturn(block);
+            materials.when(() -> Material.matchMaterial("LEAVES")).thenReturn(block);
+            materials.when(() -> Material.matchMaterial("STICK")).thenReturn(item);
+            var failure = assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+            assertTrue(failure.getMessage().contains("trees.custom.sapling"));
+        }
+        assertSame(initial, plugin.getConfig());
+        assertFalse(plugin.getConfig().getBoolean("bedrock.enabled"));
+    }
+
+    @Test
+    void rejectedSettingsDoNotEnableTheBedrockRenderer() throws IOException {
+        Files.writeString(config, "bedrock:\n  enabled: true\ncooldown-ticks: -1\n");
+        assertThrows(IllegalArgumentException.class, plugin::reloadConfig);
+        assertFalse(plugin.getConfig().getBoolean("bedrock.enabled"));
+        assertEquals(15, plugin.getConfig().getInt("cooldown-ticks"));
+        Files.writeString(config, "bedrock:\n  enabled: true\ncooldown-ticks: 40\n");
+        plugin.reloadConfig();
+        assertTrue(plugin.getConfig().getBoolean("bedrock.enabled"));
+        assertEquals(40, plugin.getConfig().getInt("cooldown-ticks"));
+    }
+}
