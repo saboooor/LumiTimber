@@ -475,7 +475,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             if (!sender.hasPermission("lumitimber.bedrocktest")) {
                 sender.sendMessage(Component.text("You do not have permission to run the tint diagnostic.", NamedTextColor.RED));
             } else if (sender instanceof Player player) {
-                bedrockTint.spawn(player);
+                bedrockTint.spawn(player, args);
             } else {
                 sender.sendMessage(Component.text("Run the tint diagnostic as a Bedrock player.", NamedTextColor.RED));
             }
@@ -539,6 +539,10 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("bedrocktinttest")
+                && sender.hasPermission("lumitimber.bedrocktest")) {
+            return BedrockTintDiagnostic.suggestions(args);
+        }
         if (args.length != 1) return List.of();
         List<String> options = new ArrayList<>();
         options.add("toggle");
@@ -581,12 +585,18 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
     BedrockTreeRenderer bedrockTrees() { return bedrockTrees; }
 
     @EventHandler
+    public void onTintViewerQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        bedrockTint.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
     public void onBedrockViewerJoin(org.bukkit.event.player.PlayerJoinEvent event) {
         getServer().getScheduler().runTask(this, () -> bedrockTrees.show(event.getPlayer()));
     }
 
     @EventHandler
     public void onBedrockViewerWorld(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        bedrockTint.remove(event.getPlayer().getUniqueId());
         bedrockTrees.show(event.getPlayer());
     }
 }
