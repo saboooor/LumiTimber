@@ -181,10 +181,18 @@ public final class TimberPrototypeExtension implements Extension {
         }, false);
     }
 
+    private static void prepareCarrier(GeyserEntity entity) {
+        entity.override(GeyserEntityDataTypes.SCALE, 1f);
+        entity.override(GeyserEntityDataTypes.VERTICAL_OFFSET, 0f);
+        entity.override(GeyserEntityDataTypes.HITBOXES, List.of());
+    }
+
     @Subscribe
     public void spawn(ServerSpawnEntityEvent event) {
-        boolean carrier = event.entityType().is(Identifier.of("minecraft:armor_stand"));
-        boolean display = event.entityType().is(Identifier.of("minecraft:block_display"));
+        Identifier type = event.entityType().identifier();
+        if (!"minecraft".equals(type.namespace())) return;
+        boolean carrier = "armor_stand".equals(type.path());
+        boolean display = "block_display".equals(type.path());
         if (!carrier && !display) return;
         Plugin plugin = Bukkit.getPluginManager().getPlugin("LumiTimber");
         if (plugin == null || !plugin.isEnabled()) return;
@@ -203,9 +211,7 @@ public final class TimberPrototypeExtension implements Extension {
                             plugin.getClass().getMethod("acknowledgeBedrockTintProbe", UUID.class) : null;
                     event.definition(treeTypes.get(material));
                     event.preSpawnConsumer(entity -> {
-                        entity.override(GeyserEntityDataTypes.SCALE, 1f);
-                        entity.override(GeyserEntityDataTypes.VERTICAL_OFFSET, 0f);
-                        entity.override(GeyserEntityDataTypes.HITBOXES, List.of());
+                        prepareCarrier(entity);
                         float[] tint = (float[]) state[3];
                         if (material.equals("tint_probe_v29_dye")) {
                             entity.override(GeyserEntityDataTypes.COLOR, (byte) 13);
@@ -240,11 +246,7 @@ public final class TimberPrototypeExtension implements Extension {
             }
             logger().info("Received LumiTimber armor-stand carrier " + event.uuid());
             event.definition(log);
-            event.preSpawnConsumer(entity -> {
-                entity.override(GeyserEntityDataTypes.SCALE, 1f);
-                entity.override(GeyserEntityDataTypes.VERTICAL_OFFSET, 0f);
-                entity.override(GeyserEntityDataTypes.HITBOXES, List.of());
-            });
+            event.preSpawnConsumer(TimberPrototypeExtension::prepareCarrier);
             plugin.getClass().getMethod("acknowledgeBedrockPrototype", UUID.class).invoke(plugin, event.uuid());
             logger().info("Mapped LumiTimber test cube " + event.uuid() + " to lumitimber:prototype_log.");
         } catch (NoSuchMethodException | IllegalAccessException | InvocationTargetException exception) {
