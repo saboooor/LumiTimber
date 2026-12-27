@@ -4,7 +4,7 @@
     "description": {
       "identifier": "lumitimber:vine",
       "materials": {
-        "default": "entity_alphatest"
+        "default": "entity_alphatest_change_color"
       },
       "textures": {
         "bark": "textures/blocks/vine",
@@ -27,11 +27,12 @@
           "variable.rx = math.lerp(variable.rx, query.property('lumitimber:rx'), math.clamp(query.delta_time * 40.0, 0.0, 1.0));",
           "variable.ry = math.lerp(variable.ry, query.property('lumitimber:ry'), math.clamp(query.delta_time * 40.0, 0.0, 1.0));",
           "variable.rz = math.lerp(variable.rz, query.property('lumitimber:rz'), math.clamp(query.delta_time * 40.0, 0.0, 1.0));",
+          "variable.tint_rgb = query.variant;",
           "variable.tint_available = query.has_property('lumitimber:tint_r') && query.has_property('lumitimber:tint_g') && query.has_property('lumitimber:tint_b');",
           "variable.tint_ready = variable.tint_available ? (query.property('lumitimber:tint_r') < 1.0 || query.property('lumitimber:tint_g') < 1.0 || query.property('lumitimber:tint_b') < 1.0) : 0;",
-          "variable.tint_r = variable.tint_ready ? query.property('lumitimber:tint_r') : 0.568627;",
-          "variable.tint_g = variable.tint_ready ? query.property('lumitimber:tint_g') : 0.741176;",
-          "variable.tint_b = variable.tint_ready ? query.property('lumitimber:tint_b') : 0.34902;"
+          "variable.tint_r = variable.tint_rgb > 0 ? math.mod(math.floor(variable.tint_rgb / 65536.0), 256.0) / 255.0 : (variable.tint_ready ? query.property('lumitimber:tint_r') : 0.568627);",
+          "variable.tint_g = variable.tint_rgb > 0 ? math.mod(math.floor(variable.tint_rgb / 256.0), 256.0) / 255.0 : (variable.tint_ready ? query.property('lumitimber:tint_g') : 0.741176);",
+          "variable.tint_b = variable.tint_rgb > 0 ? math.mod(math.floor(variable.tint_rgb / 1.0), 256.0) / 255.0 : (variable.tint_ready ? query.property('lumitimber:tint_b') : 0.34902);"
         ],
         "animate": [
           "transform"

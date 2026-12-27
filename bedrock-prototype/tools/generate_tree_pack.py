@@ -12,8 +12,38 @@ def write(path, data):
     path.write_text(json.dumps(data, indent=2) + '\n')
 
 
+def prop(name):
+    return "query.property('lumitimber:" + name + "')"
+
+
+def tint_script(fallback):
+    # New extensions supply the immutable source RGB in the actor variant. A zero
+    # variant means an older extension, so retain its three property channels.
+    lines = [
+        'variable.tint_rgb = query.variant;',
+        'variable.tint_available = ' + ' && '.join(
+            f"query.has_property('lumitimber:tint_{ch}')" for ch in 'rgb') + ';',
+        'variable.tint_ready = variable.tint_available ? (' +
+        ' || '.join(f'{prop("tint_" + ch)} < 1.0' for ch in 'rgb') + ') : 0;',
+    ]
+    for ch, divisor, default in zip('rgb', [65536, 256, 1], fallback):
+        packed = f'math.mod(math.floor(variable.tint_rgb / {divisor}.0), 256.0) / 255.0'
+        legacy = f'variable.tint_ready ? {prop("tint_" + ch)} : {default}'
+        lines.append(f'variable.tint_{ch} = variable.tint_rgb > 0 ? {packed} : ({legacy});')
+    return lines
+
+
+def foliage_overlay():
+    # Fit the vanilla mix near texture brightness 0.54 and side lighting 0.8.
+    # For alpha 0.25 and overlay light boost 0.35 * alpha, the target coefficient
+    # is 0.54 * 0.8 / ((0.8 + 0.35 * 0.25) * 0.25). Subtract 0.54 * 3 times
+    # the modeled green dye (#5E7C16) already present in the texture.
+    return {**{ch: f'variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_{ch} - {base}, 0.0, 1.0) : variable.tint_{ch}'
+               for ch, base in zip('rgb', [0.60, 0.79, 0.14])},
+            'a': 'variable.tint_rgb > 0 ? 0.25 : 0.6'}
+
+
 for material, item in CATALOG.items():
-    prop = lambda name: "query.property('lumitimber:" + name + "')"
     variables = ['rx', 'ry', 'rz']
     scripts = {
         'initialize': [f'variable.{name} = {prop(name)};' for name in variables],
@@ -25,25 +55,13 @@ for material, item in CATALOG.items():
     }
     tinted = 'tint' in item
     if tinted:
-        channels = ['r', 'g', 'b']
-        scripts['pre_animation'].append('variable.tint_available = ' + ' && '.join(
-            f"query.has_property('lumitimber:tint_{channel}')" for channel in channels) + ';')
-        # The entity-property default is white until its spawn values arrive.
-        # Show a species fallback until then, rather than a gray texture.
-        scripts['pre_animation'].append('variable.tint_ready = variable.tint_available ? (' +
-            ' || '.join(f'{prop("tint_" + channel)} < 1.0' for channel in channels) + ') : 0;')
-        scripts['pre_animation'] += [
-            f'variable.tint_{channel} = variable.tint_ready ? {prop("tint_" + channel)} : {fallback};'
-            for channel, fallback in zip(channels, item['tint'])
-        ]
+        scripts['pre_animation'] += tint_script(item['tint'])
     textures = {'bark': item['bark'], 'ends': item['ends']}
     write(PACK / 'entity/trees' / f'{material}.entity.json', {
         'format_version': '1.10.0',
         'minecraft:client_entity': {'description': {
             'identifier': 'lumitimber:' + material,
-            # The live controls show that render-controller `color` is ignored
-            # on this client, while overlay_color works with entity_alphatest.
-            'materials': {'default': 'entity_alphatest'},
+            'materials': {'default': 'entity_alphatest_change_color' if tinted else 'entity_alphatest'},
             'textures': textures,
             'geometry': {part: 'geometry.lumitimber.tree_' + item['shape'] + '_' + part
                          for part in ['bark', 'ends']},
@@ -116,7 +134,7 @@ for part in ['bark', 'ends']:
         'textures': ['Texture.' + part],
         # Cache RGB in pre_animation, where the height control proved entity
         # properties are available. Avoid direct queries in the render pass.
-        'overlay_color': {**{channel: 'variable.tint_' + channel for channel in ['r', 'g', 'b']}, 'a': 0.6},
+        'overlay_color': foliage_overlay(),
     }
 
 # Controls isolate texture/material support from Geyser property delivery.
@@ -131,15 +149,14 @@ for mode in probes:
         'format_version': '1.10.0',
         'minecraft:client_entity': {'description': {
             'identifier': 'lumitimber:' + identifier,
-            'materials': {'default': 'entity_alphatest' if 'overlay' in mode or mode == 'biome' else 'entity_alphatest_change_color'},
+            'materials': {'default': 'entity_alphatest' if 'overlay' in mode else 'entity_alphatest_change_color'},
             'textures': {'bark': 'textures/blocks/concrete_white' if mode == 'solid' else 'textures/blocks/leaves_oak',
                          'ends': 'textures/blocks/concrete_white' if mode == 'solid' else 'textures/blocks/leaves_oak'},
             'geometry': {part: 'geometry.lumitimber.tree_cube_' + part for part in ['bark', 'ends']},
             'animations': animations,
             'scripts': {'initialize': ['variable.rx = 0;', 'variable.ry = 0;', 'variable.rz = 0;'],
                         'animate': list(animations),
-                        **({'pre_animation': [f'variable.tint_{channel} = {prop("tint_" + channel)};'
-                                              for channel in ['r', 'g', 'b']]} if mode == 'biome' else {})},
+                        **({'pre_animation': tint_script(CATALOG['oak_leaves']['tint'])} if mode == 'biome' else {})},
             'render_controllers': [f'controller.render.lumitimber.probe_{mode}_{part}' for part in ['bark', 'ends']],
         }},
     })
@@ -148,7 +165,7 @@ for mode in probes:
         if mode in ['fixed', 'solid']:
             controller['color'] = {'r': 1.0, 'g': 0.0, 'b': 1.0, 'a': 1.0}
         elif mode == 'biome':
-            controller['overlay_color'] = {**{channel: 'variable.tint_' + channel for channel in ['r', 'g', 'b']}, 'a': 0.6}
+            controller['overlay_color'] = foliage_overlay()
         elif mode == 'overlay':
             controller['overlay_color'] = {'r': 0.0, 'g': 1.0, 'b': 1.0, 'a': 0.6}
         elif mode == 'biome_overlay':

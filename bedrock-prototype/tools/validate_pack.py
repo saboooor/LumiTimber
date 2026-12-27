@@ -59,19 +59,29 @@ modes = re.findall(r'"([a-z_]+)"', re.search(r'MODES = \{([^}]+)\}', probe_class
 assert {'tint_probe_v29_' + mode for mode in modes} == probes
 manifest = docs[PACK / 'manifest.json']
 for material, entry in json.loads((ROOT / 'tree-materials.json').read_text()).items():
-    if 'tint' in entry:
-        entity = entities['lumitimber:' + material]
+    entity = entities['lumitimber:' + material]
+    assert entity['textures'] == {'bark': entry['bark'], 'ends': entry['ends']}
+    if 'tint' not in entry:
         assert entity['materials']['default'] == 'entity_alphatest'
-        assert not any('variable.tint_' in line for line in entity['scripts']['initialize'])
-        assert all('controller.render.lumitimber.foliage_' in controller for controller in entity['render_controllers'])
-        for channel, fallback in zip(['r', 'g', 'b'], entry['tint']):
-            assert 0 < fallback < 1, (material, channel, fallback)
-            assert f'variable.tint_{channel} = variable.tint_ready ? query.property(\'lumitimber:tint_{channel}\') : {fallback};' in entity['scripts']['pre_animation']
-        assert entity['textures'] == {'bark': entry['bark'], 'ends': entry['ends']}
+        assert all('controller.render.lumitimber.tree_' in c for c in entity['render_controllers'])
+        continue
+    assert entity['materials']['default'] == 'entity_alphatest_change_color'
+    assert not any('variable.tint_' in line for line in entity['scripts']['initialize'])
+    assert all('controller.render.lumitimber.foliage_' in c for c in entity['render_controllers'])
+    pre = entity['scripts']['pre_animation']
+    assert 'variable.tint_rgb = query.variant;' in pre
+    for channel, divisor, fallback in zip('rgb', [65536, 256, 1], entry['tint']):
+        assert 0 < fallback < 1, (material, channel, fallback)
+        line = next(line for line in pre if line.startswith(f'variable.tint_{channel} = '))
+        assert f'math.mod(math.floor(variable.tint_rgb / {divisor}.0), 256.0) / 255.0' in line
+        assert f"query.property('lumitimber:tint_{channel}') : {fallback}" in line
 for part in ['bark', 'ends']:
     controller = controllers[f'controller.render.lumitimber.foliage_{part}']
     assert controller['textures'] == ['Texture.' + part]
-    assert controller['overlay_color'] == {'r': 'variable.tint_r', 'g': 'variable.tint_g', 'b': 'variable.tint_b', 'a': 0.6}
+    overlay = controller['overlay_color']
+    assert overlay['a'] == 'variable.tint_rgb > 0 ? 0.25 : 0.6'
+    for ch, base in zip('rgb', [0.60, 0.79, 0.14]):
+        assert overlay[ch] == f'variable.tint_rgb > 0 ? math.clamp(1.95 * variable.tint_{ch} - {base}, 0.0, 1.0) : variable.tint_{ch}'
     assert 'color' not in controller
     assert 'query.property' not in json.dumps(controller), 'Read RGB during animation, not in the render-controller pass'
     assert 'arrays' not in controller and 'uv_anim' not in controller
@@ -81,9 +91,9 @@ for part in ['bark', 'ends']:
     assert probe['overlay_color'] == controller['overlay_color']
     assert 'query.property' not in json.dumps(probe)
 probe = entities['lumitimber:tint_probe_v29_biome']
-assert probe['materials']['default'] == 'entity_alphatest'
-for channel in ['r', 'g', 'b']:
-    assert f"variable.tint_{channel} = query.property('lumitimber:tint_{channel}');" in probe['scripts']['pre_animation']
+oak = entities['lumitimber:oak_leaves']
+assert probe['materials'] == oak['materials']
+assert probe['scripts']['pre_animation'] == [line for line in oak['scripts']['pre_animation'] if line.startswith('variable.tint_')]
 assert not list((PACK / 'materials').glob('*.material')), 'Use shipped Bedrock materials, not custom shader permutations'
 assert not list((PACK / 'textures').rglob('*.png')), 'Use vanilla textures with runtime tint, not texture variants'
 for entity in entities.values():
