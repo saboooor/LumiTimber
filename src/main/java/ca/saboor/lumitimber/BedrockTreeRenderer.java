@@ -2,6 +2,7 @@ package ca.saboor.lumitimber;
 
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Orientable;
 import org.bukkit.entity.ArmorStand;
@@ -31,18 +32,56 @@ final class BedrockTreeRenderer implements AutoCloseable {
     private volatile BiConsumer<UUID, float[]> updater;
     private volatile Predicate<UUID> bedrockPlayer;
     private volatile Set<String> supported = Set.of();
+    private boolean viewerLookupFailed;
+    private UUID viewerWorld;
+    private long viewerTick = Long.MIN_VALUE;
+    private final Set<UUID> viewers = new java.util.HashSet<>();
 
     BedrockTreeRenderer(LumiTimberPlugin plugin) { this.plugin = plugin; }
 
     void install(BiConsumer<UUID, float[]> updater, Predicate<UUID> bedrockPlayer, Set<String> supported) {
+        viewerTick = Long.MIN_VALUE;
         this.supported = Set.copyOf(supported);
         this.bedrockPlayer = bedrockPlayer;
         this.updater = updater;
         plugin.getLogger().info("Bedrock tree renderer connected: " + supported.size() + " materials (biome RGB bridge v3).");
     }
 
+    private boolean enabled() {
+        return updater != null && plugin.getConfig().getBoolean("bedrock.enabled", true);
+    }
+
+    boolean waitingForViewer(World world) {
+        return enabled() && !hasViewer(world);
+    }
+
+    private boolean hasViewer(World world) {
+        // The spawn loop runs on the Paper thread. Keep only IDs so an idle
+        // renderer never holds a disconnected player or an unloaded world.
+        long tick = world.getGameTime();
+        if (tick != viewerTick || !java.util.Objects.equals(viewerWorld, world.getUID())) {
+            viewers.clear();
+            boolean failed = false;
+            for (Player player : world.getPlayers()) {
+                UUID id = player.getUniqueId();
+                try {
+                    if (isBedrockPlayer(id)) viewers.add(id);
+                } catch (RuntimeException exception) {
+                    if (!failed && !viewerLookupFailed) {
+                        plugin.getLogger().warning("Bedrock viewer lookup failed: " + exception);
+                    }
+                    failed = true;
+                }
+            }
+            viewerLookupFailed = failed;
+            viewerWorld = world.getUID();
+            viewerTick = tick;
+        }
+        return !viewers.isEmpty();
+    }
+
     ArmorStand spawn(Location pivot, Location source, BlockData data, Vector3f offset, UUID display) {
-        if (updater == null || !plugin.getConfig().getBoolean("bedrock.enabled", true)) return null;
+        if (!enabled() || !hasViewer(pivot.getWorld())) return null;
         String material = data.getMaterial().name().toLowerCase(java.util.Locale.ROOT);
         if (!supported.contains(material)) return null;
         float[] tint = FoliageTint.at(data, source);
@@ -78,11 +117,16 @@ final class BedrockTreeRenderer implements AutoCloseable {
         }
     }
 
-    void show(Player player) { carriers.values().forEach(carrier -> show(player, carrier)); }
+    void show(Player player) {
+        // A join or world change can happen within a previously cached tick.
+        viewerTick = Long.MIN_VALUE;
+        if (carriers.isEmpty() || updater == null || !hasViewer(player.getWorld())
+                || !viewers.contains(player.getUniqueId())) return;
+        carriers.values().forEach(carrier -> show(player, carrier));
+    }
 
     private void show(Player player, ArmorStand carrier) {
-        Predicate<UUID> predicate = bedrockPlayer;
-        if (predicate != null && player.getWorld().equals(carrier.getWorld()) && predicate.test(player.getUniqueId())) {
+        if (viewers.contains(player.getUniqueId()) && player.getWorld().equals(carrier.getWorld())) {
             player.showEntity(plugin, carrier);
         }
     }

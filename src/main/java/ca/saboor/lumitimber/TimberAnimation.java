@@ -56,6 +56,7 @@ final class TimberAnimation implements AutoCloseable {
         final float maxAngleRad;
         int ageTicks = 0;
         boolean finished = false;
+        boolean waitingForViewer;
 
         // Bounce/rebound state
         boolean impactTriggered = false;
@@ -217,6 +218,9 @@ final class TimberAnimation implements AutoCloseable {
         }
 
         private void applyTransform(Quaternionf q, int interpolationDuration) {
+            BedrockTreeRenderer renderer = plugin.bedrockTrees();
+            boolean attach = waitingForViewer && !renderer.waitingForViewer(world);
+            if (attach) waitingForViewer = false;
             Vector3f scaleOne = new Vector3f(1.0f, 1.0f, 1.0f);
             Quaternionf identity = new Quaternionf();
 
@@ -227,7 +231,26 @@ final class TimberAnimation implements AutoCloseable {
                 dp.display.setInterpolationDelay(0);
                 dp.display.setInterpolationDuration(interpolationDuration);
                 dp.display.setTransformation(transform);
-                plugin.bedrockTrees().update(dp.bedrockCarrier, dp.initialOffset, q);
+                if (attach && dp.bedrockCarrier == null) {
+                    attachCarrier(renderer, dp, q);
+                }
+                if (dp.bedrockCarrier != null) renderer.update(dp.bedrockCarrier, dp.initialOffset, q);
+            }
+        }
+
+        private void attachCarrier(BedrockTreeRenderer renderer, DisplayPiece dp, Quaternionf q) {
+            Location source = dp.piece.source();
+            if (!world.isChunkLoaded(source.getBlockX() >> 4, source.getBlockZ() >> 4)) return;
+            // A late viewer should see the current position, even on the first packet.
+            Vector3f center = BedrockTreeRenderer.center(dp.initialOffset, q);
+            int x = (int) Math.floor(pivot.getX() + center.x);
+            int z = (int) Math.floor(pivot.getZ() + center.z);
+            if (!world.isChunkLoaded(x >> 4, z >> 4)) return;
+            try {
+                dp.bedrockCarrier = renderer.spawn(pivot, source, dp.piece.data(),
+                        center.sub(0.5f, 0.5f, 0.5f), dp.display.getUniqueId());
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Failed to attach late Bedrock carrier: " + exception);
             }
         }
 
@@ -409,6 +432,7 @@ final class TimberAnimation implements AutoCloseable {
                 world, pivot, fallDir, rotationAxis, displayPieces, highestTrunkOffset,
                 pieces.getFirst().data(), player, settings, chainDepth, onComplete
         );
+        fall.waitingForViewer = plugin.bedrockTrees().waitingForViewer(world);
         active.put(fall.id, fall);
     }
 
