@@ -46,6 +46,16 @@ public record Settings(
         }
     }
 
+    // Keep the real motion, bounce and entity budget while disabling gameplay effects.
+    Settings preview() {
+        return new Settings(trees, detection, disabledWorlds, requireAxe, toppleMode, damagePerLog, protectTool,
+                false, false, 0,       // replanting
+                false, false, false,   // loot
+                false, false,          // sounds and particles
+                animated, animationBounce, animationDurationTicks, maxEntities, cooldownTicks,
+                0, false, 0, false, maxDominoChain); // random reversal, damage and dominoes
+    }
+
     public static Settings load(FileConfiguration c) {
         List<TreeDetector.Definition> trees = new ArrayList<>();
         ConfigurationSection section = c.getConfigurationSection("trees");

@@ -486,7 +486,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             if (!sender.hasPermission("lumitimber.bedrocktest")) {
                 sender.sendMessage(Component.text("You do not have permission to run the Bedrock prototype.", NamedTextColor.RED));
             } else if (sender instanceof Player player) {
-                if (bedrockPrototype.spawn(player)) {
+                if (args.length > 1) {
+                    bedrockPrototype.preview(player, args, animation, settings);
+                } else if (bedrockPrototype.spawn(player)) {
                     sender.sendMessage(Component.text("Oak-log prototype spawned ahead of you; it falls south (+Z).", NamedTextColor.GREEN));
                 } else {
                     sender.sendMessage(Component.text("Wait for your previous prototype to finish.", NamedTextColor.YELLOW));

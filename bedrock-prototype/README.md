@@ -55,6 +55,14 @@ only. Reconnect and accept the pack to test it on the client.
 
 ## Try a tree
 
+Use `/timber bedrocktest tree` in an open area to preview an oak fall. You can
+also specify `birch`, `spruce` or `cherry`. The 25-piece sample starts eight
+blocks ahead and falls to your right. It uses the normal Java and Bedrock
+renderers, source biome, timing, terrain checks, bounce and cleanup. Nearby
+players can compare the same fall on both clients. It requires the existing
+Bedrock test permission, enabled animations, and enough free animation slots.
+It does not edit blocks, create loot, harm players, or trigger other trees.
+
 Chop a natural oak tree with an axe. Java viewers should see block displays and
 Bedrock viewers should see textured custom entities following the same fall.
 Carriers are hidden from Java viewers and shown only to Bedrock connections.

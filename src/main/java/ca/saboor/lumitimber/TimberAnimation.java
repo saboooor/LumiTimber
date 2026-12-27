@@ -525,7 +525,7 @@ final class TimberAnimation implements AutoCloseable {
         }
     }
 
-    private int totalActiveBlocks() {
+    int totalActiveBlocks() {
         int sum = 0;
         for (ActiveTreeFall fall : active.values()) {
             sum += fall.pieces.size();
