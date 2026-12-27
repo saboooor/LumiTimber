@@ -355,29 +355,27 @@ final class TimberAnimation implements AutoCloseable {
     }
 
     void play(List<Piece> pieces, Location origin, Vector direction, Player player, Settings settings, int chainDepth, Runnable onComplete) {
-        if (!settings.animated() || pieces.isEmpty() || totalActiveBlocks() + pieces.size() > settings.maxEntities()) {
-            if (settings.sounds() && !pieces.isEmpty()) {
-                var sg = pieces.getFirst().data().getSoundGroup();
-                origin.getWorld().playSound(origin, sg.getBreakSound(), SoundCategory.BLOCKS, 1.0f, 1.0f);
+        World world = origin.getWorld();
+        Location stump = origin.toBlockLocation().add(0.5, 0, 0.5);
+
+        if (world == null || !settings.animated() || pieces.isEmpty() || totalActiveBlocks() + pieces.size() > settings.maxEntities()) {
+            if (world != null && settings.sounds() && !pieces.isEmpty()) {
+                try {
+                    var sg = pieces.getFirst().data().getSoundGroup();
+                    world.playSound(origin, sg.getBreakSound(), SoundCategory.BLOCKS, 1.0f, 1.0f);
+                } catch (RuntimeException failure) {
+                    plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not play timber break sound", failure);
+                }
             }
             // Immediate drop without animation
             for (Piece piece : pieces) {
-                dropLoot(piece.drops(), piece.source(), player, settings);
+                dropLoot(piece.drops(), world == null || settings.realisticDrops() ? piece.source() : stump, player, settings);
             }
             if (onComplete != null) onComplete.run();
             return;
         }
 
-        World world = origin.getWorld();
-        if (world == null) return;
-
-        // Stump cut hinge pivot point (centered at the bottom face of the cut log)
-        Location pivot = new Location(
-                world,
-                origin.getBlockX() + 0.5,
-                origin.getBlockY(),
-                origin.getBlockZ() + 0.5
-        );
+        Location pivot = stump.clone();
 
         // Fall direction
         Vector fallDir = direction != null ? direction.clone().setY(0) : new Vector(1, 0, 0);
@@ -445,7 +443,7 @@ final class TimberAnimation implements AutoCloseable {
             } catch (RuntimeException e) {
                 plugin.bedrockTrees().remove(carrier[0]);
                 plugin.getLogger().warning("Failed to spawn BlockDisplay for timber piece: " + e.getMessage());
-                dropLoot(piece.drops(), piece.source(), player, settings);
+                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : stump, player, settings);
             }
         }
 
@@ -536,9 +534,8 @@ final class TimberAnimation implements AutoCloseable {
             for (ItemStack item : drops) {
                 var leftover = player.getInventory().addItem(item);
                 for (ItemStack overflow : leftover.values()) {
-                    if (loc.getWorld() != null) {
-                        loc.getWorld().dropItemNaturally(player.getLocation(), overflow);
-                    }
+                    Location feet = player.getLocation();
+                    feet.getWorld().dropItemNaturally(feet, overflow);
                 }
             }
         } else {
