@@ -84,7 +84,7 @@ final class TimberAnimation implements AutoCloseable {
             this.totalDurationTicks = Math.max(10, settings.animationDurationTicks());
             float limit = (float) Math.toRadians(88);
             try {
-                if (plugin.canopyContactEnabled()) {
+                if (!closed && plugin.canopyContactEnabled()) {
                     for (DisplayPiece piece : pieces) {
                         if (piece.piece.data() instanceof Leaves) {
                             limit = CanopyContact.limit(pivot, fallDir, piece.initialOffset, limit);
@@ -192,8 +192,10 @@ final class TimberAnimation implements AutoCloseable {
 
         private void triggerImpact(Quaternionf impactQ, float currentAngle) {
             applyTransform(impactQ, 1);
+            if (finished) return; // A carrier teleport can unload the fall or disable the plugin.
             applyImpactEffects();
             applyImpactDamage(impactQ);
+            if (finished) return;
             applyDominoImpact(impactQ);
 
             if (settings.animationBounce()) {
@@ -241,6 +243,7 @@ final class TimberAnimation implements AutoCloseable {
             Quaternionf identity = new Quaternionf();
 
             for (DisplayPiece dp : pieces) {
+                if (finished) return;
                 if (!dp.display.isValid()) continue;
                 Vector3f translation = q.transform(dp.initialOffset, new Vector3f());
                 Transformation transform = new Transformation(translation, q, scaleOne, identity);
@@ -250,7 +253,7 @@ final class TimberAnimation implements AutoCloseable {
                 if (attach && dp.bedrockCarrier == null) {
                     attachCarrier(renderer, dp, q);
                 }
-                if (dp.bedrockCarrier != null) renderer.update(dp.bedrockCarrier, dp.initialOffset, q);
+                if (!finished && dp.bedrockCarrier != null) renderer.update(dp.bedrockCarrier, dp.initialOffset, q);
             }
         }
 
@@ -265,6 +268,7 @@ final class TimberAnimation implements AutoCloseable {
             try {
                 dp.bedrockCarrier = renderer.spawn(pivot, source, dp.piece.data(),
                         center.sub(0.5f, 0.5f, 0.5f), dp.display.getUniqueId());
+                if (finished) renderer.remove(dp.bedrockCarrier);
             } catch (RuntimeException exception) {
                 plugin.getLogger().warning("Failed to attach late Bedrock carrier: " + exception);
             }
@@ -314,6 +318,7 @@ final class TimberAnimation implements AutoCloseable {
                 if (!ImpactTargets.canHit(victim, world)) continue;
                 victim.damage(settings.damageAmount());
                 // Damage listeners can teleport players or change their game mode.
+                if (finished) return;
                 if (!ImpactTargets.canHit(victim, world)) continue;
                 victim.setVelocity(victim.getVelocity().add(knockback));
                 victim.sendActionBar(net.kyori.adventure.text.Component.text(
@@ -329,6 +334,7 @@ final class TimberAnimation implements AutoCloseable {
     private final NamespacedKey tag;
     private final Map<UUID, ActiveTreeFall> active = new LinkedHashMap<>();
     private final BukkitTask ticker;
+    private boolean closed;
 
     TimberAnimation(LumiTimberPlugin plugin) {
         this.plugin = plugin;
@@ -352,8 +358,8 @@ final class TimberAnimation implements AutoCloseable {
         World world = origin.getWorld();
         Location stump = origin.toBlockLocation().add(0.5, 0, 0.5);
 
-        if (world == null || !settings.animated() || pieces.isEmpty() || totalActiveBlocks() + pieces.size() > settings.maxEntities()) {
-            if (world != null && settings.sounds() && !pieces.isEmpty()) {
+        if (closed || world == null || !settings.animated() || pieces.isEmpty() || totalActiveBlocks() + pieces.size() > settings.maxEntities()) {
+            if (!closed && world != null && settings.sounds() && !pieces.isEmpty()) {
                 try {
                     var sg = pieces.getFirst().data().getSoundGroup();
                     world.playSound(origin, sg.getBreakSound(), SoundCategory.BLOCKS, 1.0f, 1.0f);
@@ -397,6 +403,10 @@ final class TimberAnimation implements AutoCloseable {
         int maxTrunkY = Integer.MIN_VALUE;
 
         for (Piece piece : pieces) {
+            if (closed) {
+                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : stump, player, settings);
+                continue;
+            }
             float rx = (float) (piece.source().getBlockX() - pivot.getX());
             float ry = (float) (piece.source().getBlockY() - pivot.getY());
             float rz = (float) (piece.source().getBlockZ() - pivot.getZ());
@@ -442,6 +452,16 @@ final class TimberAnimation implements AutoCloseable {
             return;
         }
 
+        ActiveTreeFall fall = new ActiveTreeFall(
+                world, pivot, stumpCenter, fallDir, rotationAxis, displayPieces, highestTrunkOffset,
+                pieces.getFirst().data(), player, settings, chainDepth, onComplete
+        );
+        // Spawn listeners can synchronously close the ticker before this fall is registered.
+        if (closed) {
+            finishFall(fall, new Quaternionf());
+            return;
+        }
+        active.put(fall.id, fall);
         try {
             if (fallsTowards && settings.sounds()) {
                 world.playSound(stump, Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, SoundCategory.BLOCKS, 1.0f, 1.3f);
@@ -450,12 +470,6 @@ final class TimberAnimation implements AutoCloseable {
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.WARNING, "Could not play tree start effects", failure);
         }
-
-        ActiveTreeFall fall = new ActiveTreeFall(
-                world, pivot, stumpCenter, fallDir, rotationAxis, displayPieces, highestTrunkOffset,
-                pieces.getFirst().data(), player, settings, chainDepth, onComplete
-        );
-        active.put(fall.id, fall);
         try {
             fall.waitingForViewer = plugin.bedrockTrees().waitingForViewer(world);
         } catch (RuntimeException failure) {
@@ -642,6 +656,8 @@ final class TimberAnimation implements AutoCloseable {
 
     @Override
     public void close() {
+        if (closed) return;
+        closed = true;
         ticker.cancel();
         for (ActiveTreeFall fall : List.copyOf(active.values())) {
             Quaternionf q = new Quaternionf().setAngleAxis(fall.maxAngleRad, fall.rotationAxis.x, fall.rotationAxis.y, fall.rotationAxis.z);

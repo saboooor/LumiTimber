@@ -12,6 +12,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -184,6 +185,48 @@ class TimberFailureTest {
         verify(settings, never()).damagePlayers();
         verify(first).remove();
         verify(done).run();
+    }
+
+    @Test
+    void closeDuringDisplaySpawnSettlesNewAndRemainingPiecesExactlyOnce() {
+        var one = mock(ItemStack.class);
+        var two = mock(ItemStack.class);
+        when(world.spawn(any(Location.class), eq(BlockDisplay.class),
+                ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenAnswer(call -> {
+            animation.close();
+            return first;
+        });
+        play(done, one, two);
+        verify(first).remove();
+        verify(world).dropItemNaturally(any(), eq(one));
+        verify(world).dropItemNaturally(any(), eq(two));
+        verify(done).run();
+        verify(world).spawn(any(Location.class), eq(BlockDisplay.class), ArgumentMatchers.<Consumer<BlockDisplay>>any());
+    }
+
+    @Test
+    void closeDuringTheImpactFramePreventsDamageAndDominoes() {
+        play(done, mock(ItemStack.class));
+        advance(9);
+        doAnswer(call -> {
+            animation.close();
+            return null;
+        }).when(first).setTransformation(any(Transformation.class));
+        advance(1);
+        verify(first).remove();
+        verify(done).run();
+        verify(settings, never()).damagePlayers();
+        verify(settings, never()).domino();
+    }
+
+    @Test
+    void completionCannotQueueAnotherAnimationOnAStoppedTicker() {
+        var loot = mock(ItemStack.class);
+        play(() -> play(done, loot), mock(ItemStack.class));
+        animation.close();
+        verify(world).dropItemNaturally(any(), eq(loot));
+        verify(done).run();
+        verify(world).spawn(any(Location.class), eq(BlockDisplay.class), ArgumentMatchers.<Consumer<BlockDisplay>>any());
     }
 
     @Test
