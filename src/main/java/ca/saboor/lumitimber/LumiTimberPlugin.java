@@ -17,6 +17,7 @@ import org.bukkit.event.block.*;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.world.*;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -120,6 +121,20 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         return settings.damagePerLog() ? logs : 1;
     }
 
+    record ChopTool(int slot, ItemStack item) {
+        boolean stillHeld(PlayerInventory inventory) {
+            return inventory.getHeldItemSlot() == slot && item.equals(inventory.getItemInMainHand());
+        }
+
+        void damage(Player player, int cost) {
+            PlayerInventory inventory = player.getInventory();
+            if (item.isEmpty() || !item.equals(inventory.getItem(slot))) return;
+            // Damage events can change the selected slot or replace its contents.
+            ItemStack damaged = item.clone().damage(cost, player);
+            if (item.equals(inventory.getItem(slot))) inventory.setItem(slot, damaged);
+        }
+    }
+
     static boolean protectTool(BlockBreakEvent event, ItemStack tool, int cost) {
         if (!(tool.getItemMeta() instanceof Damageable meta) || meta.isUnbreakable()) return false;
         int max = meta.hasMaxDamage() ? meta.getMaxDamage() : tool.getType().getMaxDurability();
@@ -208,7 +223,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         if (mode == Settings.ToppleMode.NOT_SNEAKING && player.isSneaking()) return;
 
         // Tool requirements
-        ItemStack tool = player.getInventory().getItemInMainHand();
+        PlayerInventory inventory = player.getInventory();
+        ItemStack tool = inventory.getItemInMainHand();
         if (settings.requireAxe() && !Tag.ITEMS_AXES.isTagged(tool.getType())) return;
 
         // Cooldown check
@@ -238,17 +254,20 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
 
         Map<Block, BlockData> snapshots = snapshot(world, access, tree);
+        ChopTool held = new ChopTool(inventory.getHeldItemSlot(), tool.clone());
 
         // Take over the original break even if an external listener invalidates the snapshot.
         event.setCancelled(true);
         if (!protection.allows(snapshots, player, initial)) return;
+        if (!player.isOnline() || player.getWorld() != world || player.getGameMode() != GameMode.SURVIVAL
+                || !held.stillHeld(inventory)) return;
 
         // Record cooldown timestamp
         player.getPersistentDataContainer().set(lastChopKey, PersistentDataType.LONG, System.currentTimeMillis());
 
         // Fell the tree and initiate falling animation
         Vector initialFallDir = TimberAnimation.awayFrom(initial.getLocation(), player.getLocation());
-        fellTree(initial, tree, snapshots, tool, player, initialFallDir, true, 0);
+        fellTree(initial, tree, snapshots, held, player, initialFallDir, 0);
     }
 
     private TreeDetector.Access access(World world) {
@@ -289,7 +308,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
      * damages tool (if direct chop), drops loot / starts animation, and handles domino cascading.
      */
     void fellTree(Block initial, TreeDetector.Tree tree, Map<Block, BlockData> snapshots,
-                  ItemStack tool, Player player, Vector fallDirection, boolean applyDurability, int chainDepth) {
+                  ChopTool tool, Player player, Vector fallDirection, int chainDepth) {
         World world = initial.getWorld();
 
         // Immediate audio and visual feedback for the broken log
@@ -307,7 +326,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             Block b = entry.getKey();
             boolean isLog = tree.logs().contains(new TreeDetector.Pos(b.getX(), b.getY(), b.getZ()));
             List<ItemStack> drops = (isLog || settings.leafDrops())
-                    ? new ArrayList<>(tool != null ? b.getDrops(tool, player) : b.getDrops())
+                    ? new ArrayList<>(tool != null ? b.getDrops(tool.item(), player) : b.getDrops())
                     : new ArrayList<>();
             pieces.add(new TimberAnimation.Piece(b.getLocation(), entry.getValue(), drops, isLog));
         }
@@ -328,9 +347,9 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             pieces.subList(removed, pieces.size()).clear();
         }
 
-        if (applyDurability && player != null && tool != null && logs > 0) {
+        if (tool != null && logs > 0) {
             try {
-                player.getInventory().setItemInMainHand(tool.damage(damageCost(logs), player));
+                tool.damage(player, damageCost(logs));
             } catch (RuntimeException failure) {
                 getLogger().log(Level.WARNING, "Could not apply timber tool damage", failure);
             }
@@ -388,7 +407,7 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         }
 
         // Domino fall inherits the impact impulse vector
-        fellTree(baseBlock, targetTree, snapshots, null, player, impulseDir, false, chainDepth + 1);
+        fellTree(baseBlock, targetTree, snapshots, null, player, impulseDir, chainDepth + 1);
     }
 
     private void replantSapling(TreeDetector.Tree tree, Block initial, List<TimberAnimation.Piece> pieces) {

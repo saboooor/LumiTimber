@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
 
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class FellingTest {
@@ -60,7 +61,11 @@ class FellingTest {
 
         when(player.getInventory()).thenReturn(inventory);
         when(inventory.getItemInMainHand()).thenReturn(tool);
+        when(inventory.getHeldItemSlot()).thenReturn(2);
+        when(inventory.getItem(2)).thenReturn(tool);
+        when(tool.clone()).thenReturn(tool);
         when(tool.damage(anyInt(), eq(player))).thenReturn(tool);
+        when(world.getBlockAt(0, 64, 0)).thenReturn(cut);
         when(world.isChunkLoaded(0, 0)).thenReturn(true);
         var chunk = mock(Chunk.class);
         when(chunk.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
@@ -80,7 +85,7 @@ class FellingTest {
         var tree = new TreeDetector.Tree(oak, Set.of(new Pos(0, 64, 0), new Pos(0, 65, 0)), Set.of());
         try (var materials = mockStatic(Material.class)) {
             materials.when(() -> Material.matchMaterial("OAK_SAPLING")).thenReturn(Material.OAK_SAPLING);
-            plugin.fellTree(cut, tree, blocks, tool, player, new Vector(1, 0, 0), true, 0);
+            plugin.fellTree(cut, tree, blocks, new LumiTimberPlugin.ChopTool(2, tool), player, new Vector(1, 0, 0), 0);
         }
     }
 
@@ -93,6 +98,42 @@ class FellingTest {
         verify(world).getBlockAt(0, 64, 0);
         verify(world).dropItemNaturally(cut.getLocation(), first);
         verify(world).dropItemNaturally(upper.getLocation(), second);
+    }
+
+    @Test
+    void protectionListenersCanInvalidateTheCapturedToolOrSlot() {
+        var held = new LumiTimberPlugin.ChopTool(2, tool);
+        assertTrue(held.stillHeld(inventory));
+        when(inventory.getHeldItemSlot()).thenReturn(4);
+        assertFalse(held.stillHeld(inventory));
+        when(inventory.getHeldItemSlot()).thenReturn(2);
+        when(inventory.getItemInMainHand()).thenReturn(mock(ItemStack.class));
+        assertFalse(held.stillHeld(inventory));
+    }
+
+    @Test
+    void changingSlotsDuringDamageDoesNotOverwriteTheNewHand() {
+        var damaged = mock(ItemStack.class);
+        when(tool.damage(2, player)).thenAnswer(call -> {
+            when(inventory.getHeldItemSlot()).thenReturn(5);
+            return damaged;
+        });
+        fell();
+        verify(inventory).setItem(2, damaged);
+        verify(inventory, never()).setItemInMainHand(any());
+    }
+
+    @Test
+    void aReplacementInTheOriginalSlotSurvivesDamageCallbacks() {
+        var replacement = mock(ItemStack.class);
+        when(tool.damage(2, player)).thenAnswer(call -> {
+            when(inventory.getItem(2)).thenReturn(replacement);
+            return tool;
+        });
+        fell();
+        verify(inventory, never()).setItem(anyInt(), any());
+        verify(inventory, never()).setItemInMainHand(any());
+        verify(world).dropItemNaturally(cut.getLocation(), first);
     }
 
     @Test
