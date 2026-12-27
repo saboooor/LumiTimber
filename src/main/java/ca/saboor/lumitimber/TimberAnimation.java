@@ -17,6 +17,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.*;
+import java.util.logging.Level;
 
 /**
  * Animated tree felling using modern Minecraft Display Entities (BlockDisplay).
@@ -331,6 +332,18 @@ final class TimberAnimation implements AutoCloseable {
         this.ticker = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
 
+    private void playStartEffects(World world, Location pivot, Settings settings, List<Piece> pieces) {
+        // Initial wood crack / break sound and strain particles at the cut hinge
+        if (settings.sounds()) {
+            world.playSound(pivot, Sound.BLOCK_WOOD_BREAK, SoundCategory.BLOCKS, 1.4f, 0.65f);
+            world.playSound(pivot, Sound.BLOCK_CHERRY_WOOD_BREAK, SoundCategory.BLOCKS, 1.2f, 0.55f);
+            world.playSound(pivot, Sound.ENTITY_CREAKING_SWAY, SoundCategory.BLOCKS, 1.2f, 0.8f);
+        }
+        if (settings.particles() && !pieces.isEmpty()) {
+            world.spawnParticle(Particle.BLOCK, pivot.clone().add(0, 0.5, 0), 24, 0.3, 0.3, 0.3, pieces.getFirst().data());
+        }
+    }
+
     void play(List<Piece> pieces, Location origin, Vector direction, Player player, Settings settings, int chainDepth, Runnable onComplete) {
         World world = origin.getWorld();
         Location stump = origin.toBlockLocation().add(0.5, 0, 0.5);
@@ -348,7 +361,7 @@ final class TimberAnimation implements AutoCloseable {
             for (Piece piece : pieces) {
                 dropLoot(piece.drops(), world == null || settings.realisticDrops() ? piece.source() : stump, player, settings);
             }
-            if (onComplete != null) onComplete.run();
+            complete(onComplete);
             return;
         }
 
@@ -428,18 +441,14 @@ final class TimberAnimation implements AutoCloseable {
         }
 
         if (displayPieces.isEmpty()) {
-            if (onComplete != null) onComplete.run();
+            complete(onComplete);
             return;
         }
 
-        // Initial wood crack / break sound and strain particles at the cut hinge
-        if (settings.sounds()) {
-            world.playSound(pivot, Sound.BLOCK_WOOD_BREAK, SoundCategory.BLOCKS, 1.4f, 0.65f);
-            world.playSound(pivot, Sound.BLOCK_CHERRY_WOOD_BREAK, SoundCategory.BLOCKS, 1.2f, 0.55f);
-            world.playSound(pivot, Sound.ENTITY_CREAKING_SWAY, SoundCategory.BLOCKS, 1.2f, 0.8f);
-        }
-        if (settings.particles() && !pieces.isEmpty()) {
-            world.spawnParticle(Particle.BLOCK, pivot.clone().add(0, 0.5, 0), 24, 0.3, 0.3, 0.3, pieces.getFirst().data());
+        try {
+            playStartEffects(world, pivot, settings, pieces);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "Could not play tree start effects", failure);
         }
 
         ActiveTreeFall fall = new ActiveTreeFall(
@@ -461,7 +470,14 @@ final class TimberAnimation implements AutoCloseable {
 
     private void tick() {
         for (ActiveTreeFall fall : List.copyOf(active.values())) {
-            fall.tick();
+            try {
+                fall.tick();
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(Level.WARNING, "Stopping failed tree animation " + fall.id, failure);
+                // Never replay an interrupted impact. Settle only this fall.
+                fall.impactTriggered = true;
+                finishFall(fall, new Quaternionf());
+            }
         }
     }
 
@@ -513,9 +529,14 @@ final class TimberAnimation implements AutoCloseable {
                 int chunkX = dropLoc.getBlockX() >> 4;
                 int chunkZ = dropLoc.getBlockZ() >> 4;
                 if (world.isChunkLoaded(chunkX, chunkZ)) {
-                    int groundY = world.getHighestBlockYAt(dropLoc.getBlockX(), dropLoc.getBlockZ());
-                    if (dropLoc.getY() < groundY + 0.2) {
-                        dropLoc.setY(groundY + 0.2);
+                    try {
+                        int groundY = world.getHighestBlockYAt(dropLoc.getBlockX(), dropLoc.getBlockZ());
+                        if (dropLoc.getY() < groundY + 0.2) {
+                            dropLoc.setY(groundY + 0.2);
+                        }
+                    } catch (RuntimeException failure) {
+                        plugin.getLogger().log(Level.WARNING, "Could not resolve timber landing, using the pivot", failure);
+                        dropLoc = pivot;
                     }
                 } else {
                     dropLoc = fall.stumpCenter;
@@ -525,7 +546,11 @@ final class TimberAnimation implements AutoCloseable {
             }
 
             if (fall.settings.particles() && dp.piece.isLog()) {
-                world.spawnParticle(Particle.BLOCK, dropLoc, 8, 0.2, 0.2, 0.2, dp.piece.data());
+                try {
+                    world.spawnParticle(Particle.BLOCK, dropLoc, 8, 0.2, 0.2, 0.2, dp.piece.data());
+                } catch (RuntimeException failure) {
+                    plugin.getLogger().log(Level.WARNING, "Could not play timber landing particles", failure);
+                }
             }
 
             dropLoot(dp.piece.drops(), dropLoc, fall.player, fall.settings);
@@ -537,31 +562,42 @@ final class TimberAnimation implements AutoCloseable {
             plugin.bedrockTrees().remove(dp.bedrockCarrier);
         }
 
-        if (fall.onComplete != null) {
-            fall.onComplete.run();
+        complete(fall.onComplete);
+    }
+
+    private void complete(Runnable callback) {
+        if (callback == null) return;
+        try {
+            callback.run();
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "Tree completion callback failed", failure);
         }
     }
 
     private void dropLoot(List<ItemStack> drops, Location loc, Player player, Settings settings) {
         if (drops == null || drops.isEmpty()) return;
+        for (ItemStack item : drops) {
+            deliverItem(item, loc, player, settings);
+        }
+    }
 
-        if (settings.addItemsToInventory() && player != null && player.isOnline()) {
-            for (ItemStack item : drops) {
+    private void deliverItem(ItemStack item, Location loc, Player player, Settings settings) {
+        try {
+            if (settings.addItemsToInventory() && player != null && player.isOnline()) {
                 var leftover = player.getInventory().addItem(item);
                 for (ItemStack overflow : leftover.values()) {
                     Location feet = player.getLocation();
                     feet.getWorld().dropItemNaturally(feet, overflow);
                 }
-            }
-        } else {
-            if (loc.getWorld() != null && loc.getY() >= loc.getWorld().getMinHeight()) {
+            } else if (loc.getWorld() != null && loc.getY() >= loc.getWorld().getMinHeight()) {
                 int cx = loc.getBlockX() >> 4, cz = loc.getBlockZ() >> 4;
                 if (loc.getWorld().isChunkLoaded(cx, cz)) {
-                    for (ItemStack item : drops) {
-                        loc.getWorld().dropItemNaturally(loc, item);
-                    }
+                    loc.getWorld().dropItemNaturally(loc, item);
                 }
             }
+        } catch (RuntimeException failure) {
+            // This stack may have been partly delivered. Continue with the next one.
+            plugin.getLogger().log(Level.WARNING, "Could not deliver timber drop at " + loc, failure);
         }
     }
 

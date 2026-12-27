@@ -1,0 +1,199 @@
+package ca.saboor.lumitimber;
+
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.scheduler.BukkitScheduler;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.logging.Logger;
+
+import static org.mockito.Mockito.*;
+
+class TimberFailureTest {
+    private final LumiTimberPlugin plugin = mock(LumiTimberPlugin.class);
+    private final World world = mock(World.class);
+    private final Location stump = new Location(world, 0, 64, 0);
+    private final BlockDisplay first = mock(BlockDisplay.class);
+    private final BlockDisplay second = mock(BlockDisplay.class);
+    private final Settings settings = mock(Settings.class);
+    private final Runnable done = mock(Runnable.class);
+    private final ArgumentCaptor<Runnable> tick = ArgumentCaptor.forClass(Runnable.class);
+    private TimberAnimation animation;
+
+    @BeforeEach
+    void setup() {
+        var server = mock(Server.class);
+        var scheduler = mock(BukkitScheduler.class);
+        when(plugin.namespace()).thenReturn("lumitimber");
+        when(plugin.getLogger()).thenReturn(mock(Logger.class));
+        when(plugin.getServer()).thenReturn(server);
+        when(server.getScheduler()).thenReturn(scheduler);
+        when(plugin.bedrockTrees()).thenReturn(mock(BedrockTreeRenderer.class));
+        when(scheduler.runTaskTimer(eq(plugin), tick.capture(), eq(1L), eq(1L))).thenReturn(mock(BukkitTask.class));
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
+        for (BlockDisplay display : List.of(first, second)) {
+            when(display.getUniqueId()).thenReturn(UUID.randomUUID());
+            when(display.isValid()).thenReturn(true);
+        }
+        when(world.spawn(any(Location.class), eq(BlockDisplay.class),
+                ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenReturn(first, second);
+        when(settings.animated()).thenReturn(true);
+        when(settings.animationDurationTicks()).thenReturn(10);
+        when(settings.animationBounce()).thenReturn(true);
+        when(settings.maxEntities()).thenReturn(2);
+        animation = new TimberAnimation(plugin);
+    }
+
+    @AfterEach
+    void close() { animation.close(); }
+
+    private void play(Runnable completion, ItemStack... drops) {
+        var pieces = java.util.Arrays.stream(drops)
+                .map(item -> new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(item), true))
+                .toList();
+        animation.play(pieces, stump, new Vector(1, 0, 0), null, settings, 0, completion);
+    }
+
+    private void advance(int count) {
+        for (int i = 0; i < count; i++) tick.getValue().run();
+    }
+
+    @Test
+    void failingTreeCannotStarveAnotherOrRepeatAnImpact() {
+        var other = mock(Runnable.class);
+        var loot = mock(ItemStack.class);
+        play(done, loot);
+        play(other, mock(ItemStack.class));
+        doThrow(new IllegalStateException("display")).when(first).setInterpolationDelay(anyInt());
+        doThrow(new IllegalStateException("callback")).when(done).run();
+        advance(1);
+        verify(first).remove();
+        verify(second).setInterpolationDelay(0);
+        verify(second, never()).remove();
+        advance(20);
+        verify(first).remove();
+        verify(world).dropItemNaturally(any(Location.class), eq(loot));
+        verify(done).run();
+        verify(other).run();
+        verify(second).remove();
+        verify(settings).damagePlayers();
+    }
+
+    @Test
+    void failedDropDoesNotRetryOrLoseTheRestOfTheTree() {
+        var failed = mock(ItemStack.class);
+        var remaining = mock(ItemStack.class);
+        when(world.dropItemNaturally(any(Location.class), eq(failed))).thenThrow(new IllegalStateException("drop"));
+        play(done, failed, remaining);
+        advance(20);
+        verify(world).dropItemNaturally(any(Location.class), eq(failed));
+        verify(world).dropItemNaturally(any(Location.class), eq(remaining));
+        verify(first).remove();
+        verify(second).remove();
+        verify(done).run();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void immediateDropsAlsoContinueAfterAFailure(boolean animated) {
+        when(settings.animated()).thenReturn(animated);
+        when(settings.maxEntities()).thenReturn(1);
+        var failed = mock(ItemStack.class);
+        var remaining = mock(ItemStack.class);
+        when(world.dropItemNaturally(any(Location.class), eq(failed))).thenThrow(new IllegalStateException("drop"));
+        play(done, failed, remaining);
+        verify(world).dropItemNaturally(any(Location.class), eq(failed));
+        verify(world).dropItemNaturally(any(Location.class), eq(remaining));
+        verify(done).run();
+        verify(first, never()).remove();
+    }
+
+    @Test
+    void failedStackDoesNotDiscardTheOtherDropsFromTheSamePiece() {
+        var failed = mock(ItemStack.class);
+        var remaining = mock(ItemStack.class);
+        when(world.dropItemNaturally(any(Location.class), eq(failed))).thenThrow(new IllegalStateException("drop"));
+        var piece = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(failed, remaining), true);
+        animation.play(List.of(piece), stump, new Vector(1, 0, 0), null, settings, 0, done);
+        advance(20);
+        verify(world).dropItemNaturally(any(Location.class), eq(failed));
+        verify(world).dropItemNaturally(any(Location.class), eq(remaining));
+        verify(done).run();
+    }
+
+    @Test
+    void failedInventoryStackIsNotRetriedOrDroppedAgain() {
+        var player = mock(Player.class);
+        var inventory = mock(PlayerInventory.class);
+        when(settings.addItemsToInventory()).thenReturn(true);
+        when(player.isOnline()).thenReturn(true);
+        when(player.getInventory()).thenReturn(inventory);
+        var failed = mock(ItemStack.class);
+        var remaining = mock(ItemStack.class);
+        when(inventory.addItem(failed)).thenThrow(new IllegalStateException("partial delivery"));
+        var piece = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(failed, remaining), true);
+        animation.play(List.of(piece), stump, new Vector(1, 0, 0), player, settings, 0, done);
+        advance(20);
+        verify(inventory).addItem(failed);
+        verify(inventory).addItem(remaining);
+        verify(world, never()).dropItemNaturally(any(Location.class), any(ItemStack.class));
+        verify(done).run();
+    }
+
+    @Test
+    void particleFailuresLeaveLootAndCompletionIntact() {
+        var item = mock(ItemStack.class);
+        when(settings.particles()).thenReturn(true);
+        doThrow(new IllegalArgumentException("particle")).when(world).spawnParticle(eq(Particle.BLOCK),
+                any(Location.class), anyInt(), anyDouble(), anyDouble(), anyDouble(), any(BlockData.class));
+        play(done, item);
+        advance(20);
+        verify(world).dropItemNaturally(any(Location.class), eq(item));
+        verify(first).remove();
+        verify(done).run();
+    }
+
+    @Test
+    void interruptedImpactIsNotRetriedOnTheNextTick() {
+        when(settings.particles()).thenReturn(true);
+        doThrow(new IllegalStateException("impact")).when(world).spawnParticle(eq(Particle.POOF),
+                any(Location.class), eq(24), eq(0.8), eq(0.3), eq(0.8), eq(0.08));
+        play(done, mock(ItemStack.class));
+        advance(20);
+        verify(world).spawnParticle(eq(Particle.POOF), any(Location.class),
+                eq(24), eq(0.8), eq(0.3), eq(0.8), eq(0.08));
+        verify(settings, never()).damagePlayers();
+        verify(first).remove();
+        verify(done).run();
+    }
+
+    @Test
+    void unavailableTerrainFallsBackToThePivot() {
+        when(settings.realisticDrops()).thenReturn(true);
+        when(world.getHighestBlockYAt(anyInt(), anyInt())).thenThrow(new IllegalStateException("height"));
+        var item = mock(ItemStack.class);
+        play(done, item);
+        advance(20);
+        verify(world).dropItemNaturally(argThat(loc -> loc.getBlockX() == 0 && loc.getBlockZ() == 0), eq(item));
+        verify(first).remove();
+        verify(done).run();
+    }
+}
