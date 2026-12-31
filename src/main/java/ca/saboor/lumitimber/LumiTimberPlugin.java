@@ -469,9 +469,13 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
 
         Material sapling = Material.matchMaterial(tree.definition().sapling());
         if (sapling == null) return;
-        List<Block> sites = Replanting.sites(initial, tree.logs(), settings.detection().soil(),
+        var replanting = new Replanting(settings.detection().soil(), settings.replantAlways());
+        List<Block> sites = replanting.sites(initial, tree.logs(),
                 getConfig().getBoolean("replant.match-square-trunks", false));
-        if (!Replanting.plant(sites, pieces, sapling, settings.replantAlways())) return;
+        replanting.plant(sites, pieces, sapling, planted -> onPlanted(planted, sapling));
+    }
+
+    private void onPlanted(List<Block> sites, Material sapling) {
         protectedSaplings.protect(this, sites, sapling, settings.replantProtectSeconds());
         if (settings.sounds()) {
             var sg = sapling.createBlockData().getSoundGroup();

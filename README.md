@@ -65,3 +65,5 @@ Use unquoted booleans, numeric limits and YAML lists such as
   limit counts tree blocks. Bedrock rendering adds a carrier per supported block.
 - Replanting consumes matching drops unless `replant.always` is enabled.
   Use `replant.match-square-trunks` to replant an intact two-by-two base.
+  If a site becomes unavailable during planting, the saplings already planted
+  keep their break protection and unused drops go to the player or the ground.
