@@ -9,6 +9,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,7 @@ class FellingTest {
                 """);
 
         when(player.getInventory()).thenReturn(inventory);
+        when(player.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
         when(inventory.getItemInMainHand()).thenReturn(tool);
         when(inventory.getHeldItemSlot()).thenReturn(2);
         when(inventory.getItem(2)).thenReturn(tool);
@@ -131,6 +133,35 @@ class FellingTest {
     }
 
     @Test
+    void failedCooldownWriteCannotSkipToolDamageOrDiscardLoot() {
+        var data = player.getPersistentDataContainer();
+        doThrow(new IllegalStateException("player data")).when(data).set(any(), eq(PersistentDataType.LONG), anyLong());
+        fell();
+        verify(data).set(any(), eq(PersistentDataType.LONG), anyLong());
+        verify(tool).damage(2, player);
+        verify(world).dropItemNaturally(cut.getLocation(), first);
+        verify(world).dropItemNaturally(upper.getLocation(), second);
+    }
+
+    @Test
+    void aBrokenChopSoundCannotAbortTheHarvest() throws IOException {
+        Files.writeString(plugin.getDataFolder().toPath().resolve("config.yml"), """
+                trees: {}
+                effects: {sounds: true, particles: false}
+                animation: {enabled: false}
+                """);
+        plugin.reloadConfig();
+        when(cut.getBlockData()).thenReturn(blocks.get(cut));
+        when(blocks.get(cut).getSoundGroup()).thenThrow(new IllegalStateException("sound"));
+
+        fell();
+
+        verify(tool).damage(2, player);
+        verify(world).dropItemNaturally(cut.getLocation(), first);
+        verify(world).dropItemNaturally(upper.getLocation(), second);
+    }
+
+    @Test
     void protectionListenersCanInvalidateTheCapturedToolOrSlot() {
         var held = new LumiTimberPlugin.ChopTool(2, tool);
         assertTrue(held.stillHeld(inventory));
@@ -179,6 +210,7 @@ class FellingTest {
     void partialRemovalOnlyDropsAndChargesForRemovedBlocks() {
         doThrow(new IllegalStateException("block update")).when(upper).setType(Material.AIR, false);
         fell();
+        verify(player.getPersistentDataContainer()).set(any(), eq(PersistentDataType.LONG), anyLong());
         verify(tool).damage(1, player);
         verify(world).dropItemNaturally(cut.getLocation(), first);
         verify(world, never()).dropItemNaturally(any(), eq(second));

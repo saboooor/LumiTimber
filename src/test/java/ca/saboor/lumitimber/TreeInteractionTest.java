@@ -159,6 +159,7 @@ class TreeInteractionTest {
         plugin.tryDominoFell(upper, new Vector(1, 0, 0), player, 0);
         verify(events, times(4)).callEvent(any(BlockBreakEvent.class));
         for (Block block : List.of(cut, upper, leaf, snow)) verify(block).setType(Material.AIR, false);
+        verify(player.getPersistentDataContainer(), never()).set(any(), eq(PersistentDataType.LONG), anyLong());
     }
 
     private ItemStack prepareTool() {
@@ -257,8 +258,42 @@ class TreeInteractionTest {
         assertTrue(event.isCancelled());
         verify(events, times(3)).callEvent(any(BlockBreakEvent.class));
         for (Block block : List.of(cut, upper, leaf, snow)) verify(block).setType(Material.AIR, false);
-        verify(player.getPersistentDataContainer()).set(any(), eq(PersistentDataType.LONG), anyLong());
-        verify(tool).damage(2, player);
+        var data = player.getPersistentDataContainer();
+        var costs = inOrder(data, tool);
+        costs.verify(data).set(any(), eq(PersistentDataType.LONG), anyLong());
+        costs.verify(tool).damage(2, player);
+    }
+
+    @Test
+    void aFailedFirstEditDoesNotStartThePlayersCooldown() {
+        var tool = prepareTool();
+        for (Block log : List.of(cut, upper)) {
+            doThrow(new IllegalStateException("block update")).when(log).setType(Material.AIR, false);
+        }
+        var event = new BlockBreakEvent(cut, player);
+
+        plugin.onChop(event);
+
+        assertTrue(event.isCancelled());
+        verify(events, times(3)).callEvent(any(BlockBreakEvent.class));
+        verify(player.getPersistentDataContainer(), never()).set(any(), eq(PersistentDataType.LONG), anyLong());
+        verify(tool, never()).damage(anyInt(), any());
+        verify(world, never()).dropItemNaturally(any(), any());
+    }
+
+    @Test
+    void failedLootLookupAbortsBeforeRemovingBlocksOrChargingThePlayer() {
+        var tool = prepareTool();
+        when(leaf.getDrops(tool, player)).thenThrow(new IllegalStateException("loot table"));
+        var event = new BlockBreakEvent(cut, player);
+
+        plugin.onChop(event);
+
+        assertTrue(event.isCancelled());
+        for (Block block : List.of(cut, upper, leaf, snow)) verify(block, never()).setType(any(), anyBoolean());
+        verify(player.getPersistentDataContainer(), never()).set(any(), eq(PersistentDataType.LONG), anyLong());
+        verify(tool, never()).damage(anyInt(), any());
+        verify(world, never()).dropItemNaturally(any(), any());
     }
 
     @Test

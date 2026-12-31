@@ -58,8 +58,9 @@ Use unquoted booleans, numeric limits and YAML lists such as
   the cut or to a block in `replant.soil`, even when replanting is off. Trunks
   with separate supports stay standing. Connected bases, including 2×2 trunks,
   still count together toward `detection.max-logs`.
-- A cancelled protection check stops the harvest. Only successful direct
-  cuts charge the tool. The `lumitimber.bypass.cooldown` permission skips the cooldown.
+- A cancelled protection check stops the harvest. Only direct cuts that remove
+  logs charge the tool and start a cooldown. The `lumitimber.bypass.cooldown`
+  permission skips the cooldown.
 - If the animation budget is full, drops are delivered immediately. The
   limit counts tree blocks. Bedrock rendering adds a carrier per supported block.
 - Replanting consumes matching drops unless `replant.always` is enabled.

@@ -274,9 +274,6 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         var harvest = checkHarvest(snapshots, world, player, event);
         if (harvest == null || !held.stillHeld(inventory)) return;
 
-        // Record cooldown timestamp
-        player.getPersistentDataContainer().set(lastChopKey, PersistentDataType.LONG, System.currentTimeMillis());
-
         // Fell the tree and initiate falling animation
         Vector initialFallDir = TimberAnimation.awayFrom(initial.getLocation(), player.getLocation());
         fellTree(initial, tree, harvest, held, player, initialFallDir, 0);
@@ -334,23 +331,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         return snapshots;
     }
 
-    /**
-     * Executes the felling of a detected tree: removes blocks, plays chop feedback,
-     * damages tool (if direct chop), drops loot / starts animation, and handles domino cascading.
-     */
-    void fellTree(Block initial, TreeDetector.Tree tree, TreeProtection.Harvest harvest,
-                  ChopTool tool, Player player, Vector fallDirection, int chainDepth) {
-        World world = initial.getWorld();
-
-        // Immediate audio and visual feedback for the broken log
-        if (settings.sounds()) {
-            var sg = initial.getBlockData().getSoundGroup();
-            world.playSound(initial.getLocation().add(0.5, 0.5, 0.5), sg.getBreakSound(), SoundCategory.BLOCKS, sg.getVolume(), sg.getPitch());
-        }
-        if (settings.particles()) {
-            world.spawnParticle(Particle.BLOCK, initial.getLocation().add(0.5, 0.5, 0.5), 16, 0.25, 0.25, 0.25, initial.getBlockData());
-        }
-
+    private List<TimberAnimation.Piece> preparePieces(TreeDetector.Tree tree, TreeProtection.Harvest harvest,
+                                                      ChopTool tool, Player player) {
         // Another listener may have already handled drops for individual blocks.
         var snapshots = harvest.blocks();
         List<TimberAnimation.Piece> pieces = new ArrayList<>(snapshots.size());
@@ -363,6 +345,50 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
                 if (!loot.isEmpty()) drops = new ArrayList<>(loot);
             }
             pieces.add(new TimberAnimation.Piece(b.getLocation(), entry.getValue(), drops, isLog));
+        }
+        return pieces;
+    }
+
+    private void chargeChop(Player player, ChopTool tool, int logs) {
+        // Publish the cooldown before damage listeners can initiate another cut.
+        try {
+            player.getPersistentDataContainer().set(lastChopKey, PersistentDataType.LONG, System.currentTimeMillis());
+        } catch (RuntimeException failure) {
+            getLogger().log(Level.WARNING, "Could not record timber cooldown", failure);
+        }
+        try {
+            tool.damage(player, damageCost(logs));
+        } catch (RuntimeException failure) {
+            getLogger().log(Level.WARNING, "Could not apply timber tool damage", failure);
+        }
+    }
+
+    private void playChopEffects(Block initial, BlockData data) {
+        if (!settings.sounds() && !settings.particles()) return;
+        try {
+            World world = initial.getWorld();
+            Location center = initial.getLocation().add(0.5, 0.5, 0.5);
+            if (settings.sounds()) {
+                var sg = data.getSoundGroup();
+                world.playSound(center, sg.getBreakSound(), SoundCategory.BLOCKS, sg.getVolume(), sg.getPitch());
+            }
+            if (settings.particles()) {
+                world.spawnParticle(Particle.BLOCK, center, 16, 0.25, 0.25, 0.25, data);
+            }
+        } catch (RuntimeException failure) {
+            getLogger().log(Level.WARNING, "Could not play timber chop effects", failure);
+        }
+    }
+
+    void fellTree(Block initial, TreeDetector.Tree tree, TreeProtection.Harvest harvest,
+                  ChopTool tool, Player player, Vector fallDirection, int chainDepth) {
+        var snapshots = harvest.blocks();
+        List<TimberAnimation.Piece> pieces;
+        try {
+            pieces = preparePieces(tree, harvest, tool, player);
+        } catch (RuntimeException failure) {
+            getLogger().log(Level.WARNING, "Could not prepare timber drops at " + initial.getLocation(), failure);
+            return;
         }
 
         // Once a block is gone, its loot must still reach the animation even if a later edit fails.
@@ -383,13 +409,8 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             pieces.subList(removed, pieces.size()).clear();
         }
 
-        if (tool != null && logs > 0) {
-            try {
-                tool.damage(player, damageCost(logs));
-            } catch (RuntimeException failure) {
-                getLogger().log(Level.WARNING, "Could not apply timber tool damage", failure);
-            }
-        }
+        if (tool != null && logs > 0) chargeChop(player, tool, logs);
+        playChopEffects(initial, snapshots.get(initial));
 
         if (removed == snapshots.size()) {
             try {
