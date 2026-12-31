@@ -76,6 +76,7 @@ class ImpactTargetsTest {
         when(scheduler.runTaskTimer(eq(plugin), tick.capture(), eq(1L), eq(1L))).thenReturn(mock(BukkitTask.class));
 
         World world = mock(World.class);
+        when(world.isChunkLoaded(0, 0)).thenReturn(true);
         Location stump = new Location(world, 0, 64, 0);
         BlockDisplay display = mock(BlockDisplay.class);
         when(display.getUniqueId()).thenReturn(UUID.randomUUID());

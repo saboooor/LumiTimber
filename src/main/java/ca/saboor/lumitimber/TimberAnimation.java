@@ -45,11 +45,40 @@ final class TimberAnimation implements AutoCloseable {
         }
     }
 
+    private record FallBase(Location stump, Location pivot) {
+        boolean uses(Chunk chunk) {
+            return stump.getWorld().equals(chunk.getWorld()) && usesChunk(pivot, stump, chunk.getX(), chunk.getZ());
+        }
+
+        Location dropSite(Location target) {
+            if (canDropAt(target)) return target;
+            if (target != stump && canDropAt(stump)) return stump;
+            // A wide tree's leading base log can still be loaded across the chunk border.
+            if (pivot == stump || !canDropAt(pivot)) return null;
+            return pivot.toBlockLocation().add(0.5, 0, 0.5);
+        }
+    }
+
+    // Entity spawn listeners can unload either chunk or start another fall before registration.
+    private static final class StartingFall {
+        final FallBase base;
+        final List<Piece> pieces;
+        final List<DisplayPiece> displays;
+        Vector3f highestTrunkOffset;
+        boolean unloaded;
+
+        StartingFall(FallBase base, List<Piece> pieces) {
+            this.base = base;
+            this.pieces = pieces;
+            this.displays = new ArrayList<>(pieces.size());
+        }
+    }
+
     private final class ActiveTreeFall {
         final UUID id = UUID.randomUUID();
         final World world;
         final Location pivot;
-        final Location stumpCenter;
+        final FallBase base;
         final Vector fallDir;
         final Vector3f rotationAxis;
         final List<DisplayPiece> pieces;
@@ -69,16 +98,15 @@ final class TimberAnimation implements AutoCloseable {
         int bounceTicks = 0;
         float impactAngleRad = 0.0f;
 
-        ActiveTreeFall(World world, Location pivot, Location stumpCenter, Vector fallDir, Vector3f rotationAxis,
-                       List<DisplayPiece> pieces, Vector3f highestTrunkOffset,
+        ActiveTreeFall(StartingFall start, Vector fallDir, Vector3f rotationAxis,
                        Player player, Settings settings, int chainDepth, Runnable onComplete) {
-            this.world = world;
-            this.pivot = pivot;
-            this.stumpCenter = stumpCenter;
+            this.base = start.base;
+            this.pivot = base.pivot;
+            this.world = pivot.getWorld();
             this.fallDir = fallDir;
             this.rotationAxis = rotationAxis;
-            this.pieces = pieces;
-            this.highestTrunkOffset = highestTrunkOffset;
+            this.pieces = start.displays;
+            this.highestTrunkOffset = start.highestTrunkOffset;
             this.player = player;
             this.settings = settings;
             this.chainDepth = chainDepth;
@@ -86,7 +114,7 @@ final class TimberAnimation implements AutoCloseable {
             this.totalDurationTicks = Math.max(10, settings.animationDurationTicks());
             float limit = (float) Math.toRadians(88);
             try {
-                if (!closed && plugin.canopyContactEnabled()) {
+                if (!closed && !start.unloaded && plugin.canopyContactEnabled()) {
                     for (DisplayPiece piece : pieces) {
                         if (piece.piece.data() instanceof Leaves) {
                             limit = CanopyContact.limit(pivot, fallDir, piece.initialOffset, limit);
@@ -259,13 +287,8 @@ final class TimberAnimation implements AutoCloseable {
         }
 
         private void attachCarrier(BedrockTreeRenderer renderer, DisplayPiece dp, Quaternionf q) {
-            Location source = dp.piece.source();
-            if (!world.isChunkLoaded(source.getBlockX() >> 4, source.getBlockZ() >> 4)) return;
             // A late viewer should see the current position, even on the first packet.
             Vector3f center = BedrockTreeRenderer.center(dp.initialOffset, q);
-            int x = (int) Math.floor(pivot.getX() + center.x);
-            int z = (int) Math.floor(pivot.getZ() + center.z);
-            if (!world.isChunkLoaded(x >> 4, z >> 4)) return;
             try {
                 dp.bedrockCarrier = renderer.spawn(pivot, dp.piece,
                         center.sub(0.5f, 0.5f, 0.5f), dp.display.getUniqueId());
@@ -344,6 +367,7 @@ final class TimberAnimation implements AutoCloseable {
     private final LumiTimberPlugin plugin;
     private final NamespacedKey tag;
     private final Map<UUID, ActiveTreeFall> active = new LinkedHashMap<>();
+    private final List<StartingFall> starting = new ArrayList<>();
     private final BukkitTask ticker;
     private boolean closed;
 
@@ -379,8 +403,9 @@ final class TimberAnimation implements AutoCloseable {
                 }
             }
             // Immediate drop without animation
+            var base = new FallBase(stump, stump);
             for (Piece piece : pieces) {
-                dropLoot(piece.drops(), piece.source(), stump, player, settings);
+                dropLoot(piece.drops(), piece.source(), base, player, settings);
             }
             complete(onComplete);
             return;
@@ -399,23 +424,64 @@ final class TimberAnimation implements AutoCloseable {
         boolean fallsTowards = chainDepth == 0 && Math.random() < settings.fallTowardsPlayerChance();
         if (fallsTowards) fallDir.multiply(-1.0);
 
-        Location stumpCenter = pivot.clone();
-        pivot.add(hingeOffset(stumpCenter, fallDir, pieces));
+        pivot.add(hingeOffset(stump, fallDir, pieces));
 
         // Rotation axis: perpendicular to up-vector and fall direction: axis = (0, 1, 0) x (dx, 0, dz) = (dz, 0, -dx)
         Vector3f rotationAxis = new Vector3f((float) fallDir.getZ(), 0.0f, (float) -fallDir.getX()).normalize();
+
+        StartingFall start = new StartingFall(new FallBase(stump, pivot), pieces);
+        ActiveTreeFall fall;
+        starting.add(start);
+        try {
+            spawnDisplays(start, player, settings);
+            fall = start.displays.isEmpty() ? null
+                    : new ActiveTreeFall(start, fallDir, rotationAxis, player, settings, chainDepth, onComplete);
+        } finally {
+            starting.remove(start);
+        }
+        if (fall == null) {
+            complete(onComplete);
+            return;
+        }
+        if (closed || start.unloaded) {
+            finishFall(fall, new Quaternionf());
+            return;
+        }
+        active.put(fall.id, fall);
+        try {
+            if (fallsTowards && settings.sounds()) {
+                world.playSound(stump, Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, SoundCategory.BLOCKS, 1.0f, 1.3f);
+            }
+            playStartEffects(world, pivot, settings, pieces);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "Could not play tree start effects", failure);
+        }
+        try {
+            fall.waitingForViewer = plugin.bedrockTrees().waitingForViewer(world);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "Could not check for late Bedrock viewers", failure);
+        }
+    }
+
+    private void spawnDisplays(StartingFall start, Player player, Settings settings) {
+        Location pivot = start.base.pivot;
+        World world = pivot.getWorld();
+        try {
+            if (!pivot.isChunkLoaded() || !start.base.stump.isChunkLoaded()) start.unloaded = true;
+        } catch (RuntimeException failure) {
+            start.unloaded = true;
+            plugin.getLogger().log(Level.WARNING, "Could not check timber chunks before spawning displays", failure);
+        }
 
         // Identity transformation for initial frame (theta = 0)
         Vector3f scaleOne = new Vector3f(1.0f, 1.0f, 1.0f);
         Quaternionf rotIdentity = new Quaternionf();
 
-        List<DisplayPiece> displayPieces = new ArrayList<>(pieces.size());
-        Vector3f highestTrunkOffset = null;
         int maxTrunkY = Integer.MIN_VALUE;
 
-        for (Piece piece : pieces) {
-            if (closed) {
-                dropLoot(piece.drops(), piece.source(), stump, player, settings);
+        for (Piece piece : start.pieces) {
+            if (closed || start.unloaded) {
+                dropLoot(piece.drops(), piece.source(), start.base, player, settings);
                 continue;
             }
             float rx = (float) (piece.source().getBlockX() - pivot.getX());
@@ -425,7 +491,7 @@ final class TimberAnimation implements AutoCloseable {
 
             if (piece.isLog() && piece.source().getBlockY() > maxTrunkY) {
                 maxTrunkY = piece.source().getBlockY();
-                highestTrunkOffset = offset;
+                start.highestTrunkOffset = offset;
             }
 
             ArmorStand[] carrier = new ArmorStand[1];
@@ -451,41 +517,12 @@ final class TimberAnimation implements AutoCloseable {
                 if (!display.isValid()) throw new IllegalStateException("Display spawn was cancelled");
                 DisplayPiece displayed = new DisplayPiece(display, offset, piece);
                 displayed.bedrockCarrier = carrier[0];
-                displayPieces.add(displayed);
+                start.displays.add(displayed);
             } catch (RuntimeException e) {
                 plugin.bedrockTrees().remove(carrier[0]);
                 plugin.getLogger().warning("Failed to spawn BlockDisplay for timber piece: " + e.getMessage());
-                dropLoot(piece.drops(), piece.source(), stump, player, settings);
+                dropLoot(piece.drops(), piece.source(), start.base, player, settings);
             }
-        }
-
-        if (displayPieces.isEmpty()) {
-            complete(onComplete);
-            return;
-        }
-
-        ActiveTreeFall fall = new ActiveTreeFall(
-                world, pivot, stumpCenter, fallDir, rotationAxis, displayPieces, highestTrunkOffset,
-                player, settings, chainDepth, onComplete
-        );
-        // Spawn listeners can synchronously close the ticker before this fall is registered.
-        if (closed) {
-            finishFall(fall, new Quaternionf());
-            return;
-        }
-        active.put(fall.id, fall);
-        try {
-            if (fallsTowards && settings.sounds()) {
-                world.playSound(stump, Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, SoundCategory.BLOCKS, 1.0f, 1.3f);
-            }
-            playStartEffects(world, pivot, settings, pieces);
-        } catch (RuntimeException failure) {
-            plugin.getLogger().log(Level.WARNING, "Could not play tree start effects", failure);
-        }
-        try {
-            fall.waitingForViewer = plugin.bedrockTrees().waitingForViewer(world);
-        } catch (RuntimeException failure) {
-            plugin.getLogger().log(Level.WARNING, "Could not check for late Bedrock viewers", failure);
         }
     }
 
@@ -547,7 +584,7 @@ final class TimberAnimation implements AutoCloseable {
         // Only triggerImpact handles collisions. Unload and shutdown can also finish a fall.
         for (DisplayPiece dp : fall.pieces) {
             boolean particles = dp.piece.isLog() && fall.settings.particles();
-            Location dropLoc = fall.stumpCenter;
+            Location dropLoc = fall.base.stump;
             if ((particles || !dp.piece.drops().isEmpty()) && fall.settings.realisticDrops()) {
                 Vector3f center = rotateBlockCenter(dp.initialOffset, finalQ);
                 Location landing = fall.pivot.clone().add(center.x, center.y, center.z);
@@ -571,7 +608,7 @@ final class TimberAnimation implements AutoCloseable {
                 }
             }
 
-            dropLoot(dp.piece.drops(), dropLoc, fall.stumpCenter, fall.player, fall.settings);
+            dropLoot(dp.piece.drops(), dropLoc, fall.base, fall.player, fall.settings);
             try {
                 dp.display.remove();
             } catch (RuntimeException failure) {
@@ -592,11 +629,11 @@ final class TimberAnimation implements AutoCloseable {
         }
     }
 
-    private void dropLoot(List<ItemStack> drops, Location target, Location stump, Player player, Settings settings) {
+    private void dropLoot(List<ItemStack> drops, Location target, FallBase base, Player player, Settings settings) {
         if (drops == null || drops.isEmpty()) return;
-        Location loc = settings.realisticDrops() || stump.getWorld() == null ? target : stump;
+        Location loc = settings.realisticDrops() || base.stump.getWorld() == null ? target : base.stump;
         for (ItemStack item : drops) {
-            deliverItem(item, loc, stump, player, settings);
+            deliverItem(item, loc, base, player, settings);
         }
     }
 
@@ -606,7 +643,7 @@ final class TimberAnimation implements AutoCloseable {
                 && world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4);
     }
 
-    private void deliverItem(ItemStack item, Location loc, Location stump, Player player, Settings settings) {
+    private void deliverItem(ItemStack item, Location loc, FallBase base, Player player, Settings settings) {
         try {
             if (settings.addItemsToInventory() && player != null && player.isOnline()) {
                 var leftover = player.getInventory().addItem(item);
@@ -617,11 +654,8 @@ final class TimberAnimation implements AutoCloseable {
                 return;
             }
             // A previous item spawn can unload the target chunk between stacks.
-            if (!canDropAt(loc)) {
-                if (loc == stump || !canDropAt(stump)) return;
-                loc = stump;
-            }
-            loc.getWorld().dropItemNaturally(loc, item);
+            Location site = base.dropSite(loc);
+            if (site != null) site.getWorld().dropItemNaturally(site, item);
         } catch (RuntimeException failure) {
             // This stack may have been partly delivered. Continue with the next one.
             plugin.getLogger().log(Level.WARNING, "Could not deliver timber drop at " + loc, failure);
@@ -630,6 +664,7 @@ final class TimberAnimation implements AutoCloseable {
 
     int totalActiveBlocks() {
         int sum = 0;
+        for (StartingFall start : starting) sum += start.pieces.size();
         for (ActiveTreeFall fall : active.values()) {
             sum += fall.pieces.size();
         }
@@ -647,9 +682,11 @@ final class TimberAnimation implements AutoCloseable {
     }
 
     void unload(Chunk chunk) {
+        for (StartingFall start : starting) {
+            if (start.base.uses(chunk)) start.unloaded = true;
+        }
         for (ActiveTreeFall fall : List.copyOf(active.values())) {
-            if (fall.world.equals(chunk.getWorld())
-                    && usesChunk(fall.pivot, fall.stumpCenter, chunk.getX(), chunk.getZ())) {
+            if (fall.base.uses(chunk)) {
                 Quaternionf q = new Quaternionf().setAngleAxis(fall.maxAngleRad, fall.rotationAxis.x, fall.rotationAxis.y, fall.rotationAxis.z);
                 finishFall(fall, q);
             }

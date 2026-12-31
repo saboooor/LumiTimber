@@ -113,6 +113,7 @@ class TreePreviewTest {
 
     @Test
     void normalAnimationTicksAndCleansUpWithoutGameplayEffects() {
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         var plugin = mock(LumiTimberPlugin.class);
         var server = mock(Server.class);
         var scheduler = mock(BukkitScheduler.class);

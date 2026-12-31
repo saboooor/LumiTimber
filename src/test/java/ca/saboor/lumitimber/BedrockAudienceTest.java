@@ -106,6 +106,7 @@ class BedrockAudienceTest {
     @Test
     void mixedWorldChecksEachSessionOnceAcrossAllPieces() {
         var renderer = new BedrockTreeRenderer(plugin);
+        when(world.isChunkLoaded(0, 0)).thenReturn(true);
         when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
         when(plugin.getConfig()).thenReturn(new YamlConfiguration());
         when(plugin.namespace()).thenReturn("lumitimber");

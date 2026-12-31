@@ -35,6 +35,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 class TimberFailureTest {
@@ -310,6 +311,148 @@ class TimberFailureTest {
         verify(world).dropItemNaturally(any(), eq(two));
         verify(done).run();
         verify(world).spawn(any(Location.class), eq(BlockDisplay.class), ArgumentMatchers.<Consumer<BlockDisplay>>any());
+    }
+
+    private void playAcrossBorder(ItemStack rearDrop, ItemStack frontDrop) {
+        var origin = new Location(world, -1, 64, 0);
+        var trunk = new TimberAnimation.Piece(origin, mock(BlockData.class), List.of(rearDrop), true);
+        var front = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(frontDrop), true);
+        animation.play(List.of(trunk, front), origin, new Vector(1, 0, 0), null, settings, 0, done);
+    }
+
+    private void unloadDuringFirstSpawn(int chunkX, boolean unavailableAfterEvent) {
+        var chunk = mock(Chunk.class);
+        when(chunk.getWorld()).thenReturn(world);
+        when(chunk.getX()).thenReturn(chunkX);
+        when(world.spawn(any(Location.class), eq(BlockDisplay.class),
+                ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenAnswer(call -> {
+            // The chunk may still report loaded inside its unload event.
+            animation.unload(chunk);
+            if (unavailableAfterEvent) when(world.isChunkLoaded(chunkX, 0)).thenReturn(false);
+            return first;
+        }).thenReturn(second);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0})
+    void unloadingTheStumpOrHingeDuringSpawnSettlesTheWholeFall(int chunkX) {
+        var one = mock(ItemStack.class);
+        var two = mock(ItemStack.class);
+        unloadDuringFirstSpawn(chunkX, false);
+        playAcrossBorder(one, two);
+
+        verify(world).spawn(any(Location.class), eq(BlockDisplay.class), ArgumentMatchers.<Consumer<BlockDisplay>>any());
+        verify(first).remove();
+        assertEquals(0, animation.totalActiveBlocks());
+        advance(20);
+        verify(world).dropItemNaturally(any(), eq(one));
+        verify(world).dropItemNaturally(any(), eq(two));
+        verify(done).run();
+        verify(settings, never()).damagePlayers();
+        verify(settings, never()).domino();
+    }
+
+    @Test
+    void anUnavailableHingeBeforeSpawnUsesTheLoadedStump() {
+        var loot = mock(ItemStack.class);
+        when(world.isChunkLoaded(0, 0)).thenReturn(false);
+        when(settings.realisticDrops()).thenReturn(true);
+
+        playAcrossBorder(mock(ItemStack.class), loot);
+
+        verify(world, never()).spawn(any(Location.class), eq(BlockDisplay.class), ArgumentMatchers.<Consumer<BlockDisplay>>any());
+        verify(world).dropItemNaturally(new Location(world, -0.5, 64, 0.5), loot);
+        verify(done).run();
+        assertEquals(0, animation.totalActiveBlocks());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aWideTreeCanStillDeliverAtTheHingeIfItsStumpUnloadsDuringSpawn(boolean realistic) {
+        var one = mock(ItemStack.class);
+        var two = mock(ItemStack.class);
+        when(settings.realisticDrops()).thenReturn(realistic);
+        unloadDuringFirstSpawn(-1, true);
+        playAcrossBorder(one, two);
+
+        verify(world).dropItemNaturally(new Location(world, 0.5, 64, 0.5), one);
+        verify(world).dropItemNaturally(argThat(loc -> loc.getBlockX() == 0), eq(two));
+        verify(world, times(2)).dropItemNaturally(any(), any());
+        verify(first).remove();
+        verify(done).run();
+        assertEquals(0, animation.totalActiveBlocks());
+    }
+
+    @Test
+    void anUnrelatedUnloadLeavesTheNewFallRunning() {
+        unloadDuringFirstSpawn(1, true);
+        playAcrossBorder(mock(ItemStack.class), mock(ItemStack.class));
+        assertEquals(2, animation.totalActiveBlocks());
+        verifyNoInteractions(done);
+        advance(20);
+        verify(first).remove();
+        verify(second).remove();
+        verify(done).run();
+        assertEquals(0, animation.totalActiveBlocks());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0})
+    void unloadingEitherSideAlsoSettlesAnActiveFallAtTheRemainingBase(int chunkX) {
+        var chunk = mock(Chunk.class);
+        when(chunk.getWorld()).thenReturn(world);
+        when(chunk.getX()).thenReturn(chunkX);
+        playAcrossBorder(mock(ItemStack.class), mock(ItemStack.class));
+        advance(2);
+        assertEquals(2, animation.totalActiveBlocks());
+        when(world.isChunkLoaded(chunkX, 0)).thenReturn(false);
+
+        animation.unload(chunk);
+
+        assertEquals(0, animation.totalActiveBlocks());
+        advance(20);
+        var remaining = new Location(world, chunkX == 0 ? -0.5 : 0.5, 64, 0.5);
+        verify(world, times(2)).dropItemNaturally(eq(remaining), any());
+        verify(first).remove();
+        verify(second).remove();
+        verify(done).run();
+        verify(settings, never()).damagePlayers();
+        verify(settings, never()).domino();
+    }
+
+    @Test
+    void failedInitialChunkCheckDeliversLootAndFreesTheDisplayBudget() {
+        var item = mock(ItemStack.class);
+        when(world.isChunkLoaded(0, 0)).thenThrow(new IllegalStateException("chunk")).thenReturn(true);
+        play(done, item);
+        verify(world).dropItemNaturally(any(), eq(item));
+        verify(done).run();
+        assertEquals(0, animation.totalActiveBlocks());
+
+        play(null, mock(ItemStack.class), mock(ItemStack.class));
+        assertEquals(2, animation.totalActiveBlocks());
+    }
+
+    @Test
+    void aSecondFallFromASpawnListenerCannotSpendTheSameDisplayBudget() {
+        var nested = mock(Runnable.class);
+        var loot = mock(ItemStack.class);
+        when(settings.maxEntities()).thenReturn(1);
+        when(world.spawn(any(Location.class), eq(BlockDisplay.class),
+                ArgumentMatchers.<Consumer<BlockDisplay>>any())).thenAnswer(call -> {
+            play(nested, loot);
+            return first;
+        }).thenReturn(second);
+
+        play(done, mock(ItemStack.class));
+
+        verify(nested).run();
+        verify(world).dropItemNaturally(any(), eq(loot));
+        verify(world).spawn(any(Location.class), eq(BlockDisplay.class), ArgumentMatchers.<Consumer<BlockDisplay>>any());
+        assertEquals(1, animation.totalActiveBlocks());
+        advance(20);
+        verify(done).run();
+        assertEquals(0, animation.totalActiveBlocks());
     }
 
     @Test

@@ -101,13 +101,15 @@ final class BedrockTreeRenderer implements AutoCloseable {
         BlockData data = piece.data();
         String material = data.getMaterial().name().toLowerCase(java.util.Locale.ROOT);
         if (!supported.contains(material)) return null;
+        // Both initial spawns and late viewers can outlive the source chunk.
+        Vector3f center = center(offset, new Quaternionf());
+        Location position = pivot.clone().add(center.x, center.y, center.z);
+        if (!piece.source().isChunkLoaded() || !position.isChunkLoaded()) return null;
         float[] tint = piece.previewTint() == null
                 ? FoliageTint.at(data, piece.source()) : FoliageTint.channels(piece.previewTint());
         float axis = data instanceof Orientable oriented ? switch (oriented.getAxis()) {
             case X -> 1; case Z -> 2; default -> 0;
         } : 0;
-        Vector3f center = center(offset, new Quaternionf());
-        Location position = pivot.clone().add(center.x, center.y, center.z);
         ArmorStand carrier = pivot.getWorld().createEntity(position, ArmorStand.class);
         carrier.setVisibleByDefault(false);
         carrier.setMarker(true);

@@ -62,7 +62,9 @@ Use unquoted booleans, numeric limits and YAML lists such as
   logs charge the tool and start a cooldown. The `lumitimber.bypass.cooldown`
   permission skips the cooldown.
 - If the animation budget is full, drops are delivered immediately. The
-  limit counts tree blocks. Bedrock rendering adds a carrier per supported block.
+  limit includes blocks whose displays are still spawning. Bedrock rendering
+  adds a carrier per supported block. If a wide tree's stump chunk unloads,
+  drops can still land at the hinge when its chunk remains loaded.
 - Replanting consumes matching drops unless `replant.always` is enabled.
   Use `replant.match-square-trunks` to replant an intact two-by-two base.
   If a site becomes unavailable during planting, the saplings already planted

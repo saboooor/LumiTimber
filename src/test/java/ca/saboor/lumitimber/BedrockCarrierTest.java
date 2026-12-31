@@ -18,6 +18,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 
 import java.util.List;
@@ -75,6 +77,26 @@ class BedrockCarrierTest {
         assertArrayEquals(FoliageTint.channels(0x6A7039), (float[]) renderer.snapshot(id)[3]);
         verify(world, never()).getBlockAt(any(Location.class));
         renderer.close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void unavailableSourceOrDestinationSkipsCarrierWithoutLoadingChunks(boolean sourceUnavailable) {
+        when(world.isChunkLoaded(-1, 0)).thenReturn(false);
+        var pivot = new Location(world, 0.5, 64, 0.5);
+        var source = new Location(world, sourceUnavailable ? -1 : 0, 64, 0);
+        var offset = new Vector3f(sourceUnavailable ? -0.5f : -1.5f, 0, -0.5f);
+        if (sourceUnavailable) {
+            when(data.getMaterial()).thenReturn(Material.OAK_LEAVES);
+            renderer.install((uuid, frame) -> fail(), uuid -> true, Set.of("oak_leaves"));
+        }
+        var piece = new TimberAnimation.Piece(source, data, List.of(), false);
+
+        assertNull(renderer.spawn(pivot, piece, offset, displayId));
+
+        verify(world, never()).getBlockAt(any(Location.class));
+        verify(world, never()).createEntity(any(Location.class), eq(ArmorStand.class));
+        assertFalse(renderer.isJavaDisplay(displayId));
     }
 
     private void assertRemoved() {
