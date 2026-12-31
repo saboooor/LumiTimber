@@ -52,6 +52,8 @@ Use unquoted booleans, numeric limits and YAML lists such as
 
 - Shared log types use the first matching tree definition in configuration order.
   Player-placed blocks and persistent leaves are excluded from detection.
+- Mangrove harvests collect hanging propagules and leave rooted saplings alone.
+  Waterlogged blocks leave their water behind when felled.
 - Where branches touch another trunk, detection follows vertical logs down to
   the cut or to a block in `replant.soil`, even when replanting is off. Trunks
   with separate supports stay standing. Connected bases, including 2×2 trunks,

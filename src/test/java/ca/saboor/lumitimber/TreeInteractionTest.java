@@ -9,6 +9,9 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Waterlogged;
+import org.bukkit.block.data.type.Leaves;
+import org.bukkit.block.data.type.MangrovePropagule;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
@@ -44,7 +47,8 @@ class TreeInteractionTest {
     @BeforeEach
     void setup(@TempDir Path dir) throws IOException {
         try (var materials = mockStatic(Material.class)) {
-            for (String name : List.of("OAK_LOG", "OAK_LEAVES", "OAK_SAPLING")) {
+            for (String name : List.of("OAK_LOG", "OAK_LEAVES", "OAK_SAPLING", "MANGROVE_LOG",
+                    "MANGROVE_LEAVES", "MANGROVE_ROOTS", "MANGROVE_PROPAGULE")) {
                 var type = mock(Material.class);
                 when(type.name()).thenReturn(name);
                 when(type.isBlock()).thenReturn(true);
@@ -56,6 +60,11 @@ class TreeInteractionTest {
                         logs: [OAK_LOG]
                         leaves: [OAK_LEAVES]
                         sapling: OAK_SAPLING
+                      mangrove:
+                        logs: [MANGROVE_LOG]
+                        leaves: [MANGROVE_LEAVES, MANGROVE_ROOTS, MANGROVE_PROPAGULE]
+                        sapling: MANGROVE_PROPAGULE
+                        diagonal-leaves: true
                     detection: {minimum-leaves: 1}
                     animation: {max-active-blocks: 3}
                     effects: {sounds: false, particles: false}
@@ -80,13 +89,16 @@ class TreeInteractionTest {
     }
 
     private void block(Block block, int x, int y, Material type) {
+        block(block, x, y, type, mock(BlockData.class));
+    }
+
+    private void block(Block block, int x, int y, Material type, BlockData data) {
         when(block.getType()).thenReturn(type);
         when(block.getX()).thenReturn(x);
         when(block.getY()).thenReturn(y);
         when(block.getWorld()).thenReturn(world);
         when(block.getChunk()).thenReturn(chunk);
         when(world.getBlockAt(x, y, 0)).thenReturn(block);
-        var data = mock(BlockData.class);
         when(block.getBlockData()).thenReturn(data);
         when(data.clone()).thenReturn(data);
         when(data.matches(data)).thenReturn(true);
@@ -159,6 +171,53 @@ class TreeInteractionTest {
         when(tool.clone()).thenReturn(tool);
         when(tool.damage(anyInt(), eq(player))).thenReturn(tool);
         return tool;
+    }
+
+    private void mangrove() {
+        when(cut.getType()).thenReturn(Material.MANGROVE_LOG);
+        when(upper.getType()).thenReturn(Material.MANGROVE_LOG);
+        block(leaf, 0, 66, Material.MANGROVE_LEAVES, mock(Leaves.class));
+    }
+
+    @Test
+    void removingWaterloggedRootsLeavesWaterAndStillDeliversTheRootDrop() {
+        mangrove();
+        var root = mock(Block.class);
+        var submerged = mock(Waterlogged.class);
+        when(submerged.isWaterlogged()).thenReturn(true);
+        block(root, 1, 64, Material.MANGROVE_ROOTS, submerged);
+        var tool = prepareTool();
+        var drop = mock(ItemStack.class);
+        when(root.getDrops(tool, player)).thenReturn(List.of(drop));
+
+        plugin.onChop(new BlockBreakEvent(cut, player));
+
+        verify(root).setType(Material.WATER, false);
+        verify(leaf).setType(Material.AIR, false);
+        verify(world).dropItemNaturally(root.getLocation(), drop);
+        verify(tool).damage(2, player);
+    }
+
+    @Test
+    void inspectionAndDominoesTakeHangingPropagulesButLeaveRootedSaplingsAlone() {
+        mangrove();
+        block(mock(Block.class), 1, 66, Material.MANGROVE_LEAVES);
+        var hanging = mock(Block.class);
+        var pod = mock(MangrovePropagule.class);
+        when(pod.isHanging()).thenReturn(true);
+        block(hanging, 1, 65, Material.MANGROVE_PROPAGULE, pod);
+        var rooted = mock(Block.class);
+        block(rooted, 1, 64, Material.MANGROVE_PROPAGULE, mock(MangrovePropagule.class));
+
+        String result = inspect();
+        prepareChop();
+        plugin.tryDominoFell(upper, new Vector(1, 0, 0), player, 0);
+
+        verify(hanging).setType(Material.AIR, false);
+        verify(rooted, never()).setType(any(), anyBoolean());
+        verify(rooted, never()).getDrops();
+        verify(events, times(6)).callEvent(any(BlockBreakEvent.class));
+        assertTrue(result.contains("Logs 2 | Canopy 3 | Attachments 1 | Total blocks 6"), result);
     }
 
     @Test

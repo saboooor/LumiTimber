@@ -5,7 +5,9 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Waterlogged;
 import org.bukkit.block.data.type.Leaves;
+import org.bukkit.block.data.type.MangrovePropagule;
 import org.bukkit.command.*;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -314,7 +316,11 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
             @Override
             public boolean placed(TreeDetector.Pos p) {
                 Block b = block(p);
-                return markers.test(b) || (b.getBlockData() instanceof Leaves leaves && leaves.isPersistent());
+                if (markers.test(b)) return true;
+                BlockData data = b.getBlockData();
+                // Only hanging propagules belong to the canopy. Rooted ones are separate saplings.
+                return (data instanceof Leaves leaves && leaves.isPersistent())
+                        || (data instanceof MangrovePropagule propagule && !propagule.isHanging());
             }
         };
     }
@@ -365,8 +371,10 @@ public final class LumiTimberPlugin extends JavaPlugin implements Listener, Comm
         try {
             // Only unmarked blocks passed detection and the final protection check.
             for (Block b : snapshots.keySet()) {
-                b.setType(Material.AIR, false);
-                if (pieces.get(removed).isLog()) logs++;
+                var piece = pieces.get(removed);
+                boolean wet = piece.data() instanceof Waterlogged data && data.isWaterlogged();
+                b.setType(wet ? Material.WATER : Material.AIR, false);
+                if (piece.isLog()) logs++;
                 removed++;
             }
         } catch (RuntimeException failure) {
