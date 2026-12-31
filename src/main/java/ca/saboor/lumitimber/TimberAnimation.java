@@ -380,7 +380,7 @@ final class TimberAnimation implements AutoCloseable {
             }
             // Immediate drop without animation
             for (Piece piece : pieces) {
-                dropLoot(piece.drops(), world == null || settings.realisticDrops() ? piece.source() : stump, player, settings);
+                dropLoot(piece.drops(), piece.source(), stump, player, settings);
             }
             complete(onComplete);
             return;
@@ -415,7 +415,7 @@ final class TimberAnimation implements AutoCloseable {
 
         for (Piece piece : pieces) {
             if (closed) {
-                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : stump, player, settings);
+                dropLoot(piece.drops(), piece.source(), stump, player, settings);
                 continue;
             }
             float rx = (float) (piece.source().getBlockX() - pivot.getX());
@@ -455,7 +455,7 @@ final class TimberAnimation implements AutoCloseable {
             } catch (RuntimeException e) {
                 plugin.bedrockTrees().remove(carrier[0]);
                 plugin.getLogger().warning("Failed to spawn BlockDisplay for timber piece: " + e.getMessage());
-                dropLoot(piece.drops(), settings.realisticDrops() ? piece.source() : stump, player, settings);
+                dropLoot(piece.drops(), piece.source(), stump, player, settings);
             }
         }
 
@@ -571,7 +571,7 @@ final class TimberAnimation implements AutoCloseable {
                 }
             }
 
-            dropLoot(dp.piece.drops(), dropLoc, fall.player, fall.settings);
+            dropLoot(dp.piece.drops(), dropLoc, fall.stumpCenter, fall.player, fall.settings);
             try {
                 dp.display.remove();
             } catch (RuntimeException failure) {
@@ -592,14 +592,21 @@ final class TimberAnimation implements AutoCloseable {
         }
     }
 
-    private void dropLoot(List<ItemStack> drops, Location loc, Player player, Settings settings) {
+    private void dropLoot(List<ItemStack> drops, Location target, Location stump, Player player, Settings settings) {
         if (drops == null || drops.isEmpty()) return;
+        Location loc = settings.realisticDrops() || stump.getWorld() == null ? target : stump;
         for (ItemStack item : drops) {
-            deliverItem(item, loc, player, settings);
+            deliverItem(item, loc, stump, player, settings);
         }
     }
 
-    private void deliverItem(ItemStack item, Location loc, Player player, Settings settings) {
+    private static boolean canDropAt(Location loc) {
+        World world = loc.getWorld();
+        return world != null && loc.getY() >= world.getMinHeight()
+                && world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4);
+    }
+
+    private void deliverItem(ItemStack item, Location loc, Location stump, Player player, Settings settings) {
         try {
             if (settings.addItemsToInventory() && player != null && player.isOnline()) {
                 var leftover = player.getInventory().addItem(item);
@@ -607,12 +614,14 @@ final class TimberAnimation implements AutoCloseable {
                     Location feet = player.getLocation();
                     feet.getWorld().dropItemNaturally(feet, overflow);
                 }
-            } else if (loc.getWorld() != null && loc.getY() >= loc.getWorld().getMinHeight()) {
-                int cx = loc.getBlockX() >> 4, cz = loc.getBlockZ() >> 4;
-                if (loc.getWorld().isChunkLoaded(cx, cz)) {
-                    loc.getWorld().dropItemNaturally(loc, item);
-                }
+                return;
             }
+            // A previous item spawn can unload the target chunk between stacks.
+            if (!canDropAt(loc)) {
+                if (loc == stump || !canDropAt(stump)) return;
+                loc = stump;
+            }
+            loc.getWorld().dropItemNaturally(loc, item);
         } catch (RuntimeException failure) {
             // This stack may have been partly delivered. Continue with the next one.
             plugin.getLogger().log(Level.WARNING, "Could not deliver timber drop at " + loc, failure);

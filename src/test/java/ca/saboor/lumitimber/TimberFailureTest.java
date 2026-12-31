@@ -25,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -135,8 +136,10 @@ class TimberFailureTest {
         verify(first, never()).remove();
     }
 
-    @Test
-    void failedStackDoesNotDiscardTheOtherDropsFromTheSamePiece() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedStackDoesNotDiscardTheOtherDropsFromTheSamePiece(boolean realistic) {
+        when(settings.realisticDrops()).thenReturn(realistic);
         var failed = mock(ItemStack.class);
         var remaining = mock(ItemStack.class);
         when(world.dropItemNaturally(any(Location.class), eq(failed))).thenThrow(new IllegalStateException("drop"));
@@ -145,6 +148,46 @@ class TimberFailureTest {
         advance(20);
         verify(world).dropItemNaturally(any(Location.class), eq(failed));
         verify(world).dropItemNaturally(any(Location.class), eq(remaining));
+        verify(done).run();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, 2", "true, 1", "true, 2"})
+    void remainingLootUsesTheStumpIfTheFirstDropUnloadsTheBranchChunk(boolean animated, int budget) {
+        when(settings.animated()).thenReturn(animated);
+        when(settings.maxEntities()).thenReturn(budget);
+        when(settings.realisticDrops()).thenReturn(true);
+        var apple = mock(ItemStack.class);
+        var sapling = mock(ItemStack.class);
+        var trunk = new TimberAnimation.Piece(stump, mock(BlockData.class), List.of(), true);
+        // An eastward fall keeps this branch on the other side of the z = 0 chunk border.
+        var branch = new TimberAnimation.Piece(stump.clone().add(0, 4, -1), mock(Leaves.class),
+                List.of(apple, sapling), false);
+        when(world.dropItemNaturally(any(Location.class), eq(apple))).thenAnswer(call -> {
+            when(world.isChunkLoaded(0, -1)).thenReturn(false);
+            return null;
+        });
+
+        animation.play(List.of(trunk, branch), stump, new Vector(1, 0, 0), null, settings, 0, done);
+        advance(20);
+
+        verify(world).dropItemNaturally(argThat(loc -> loc.getBlockZ() == -1), eq(apple));
+        verify(world).dropItemNaturally(new Location(world, 0.5, 64, 0.5), sapling);
+        verify(world, times(2)).dropItemNaturally(any(), any());
+        verify(done).run();
+    }
+
+    @Test
+    void unavailableBranchAndStumpDoNotForceAChunkLoad() {
+        when(settings.animated()).thenReturn(false);
+        when(settings.realisticDrops()).thenReturn(true);
+        when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(false);
+        var branch = new TimberAnimation.Piece(stump.clone().add(0, 4, -1), mock(Leaves.class),
+                List.of(mock(ItemStack.class)), false);
+        animation.play(List.of(branch), stump, null, null, settings, 0, done);
+
+        verify(world, never()).getChunkAt(anyInt(), anyInt());
+        verify(world, never()).dropItemNaturally(any(), any());
         verify(done).run();
     }
 
