@@ -75,6 +75,7 @@ public final class TreeDetector {
 
     private static final int[][] ALL = offsets(false);
     private static final int[][] UP = offsets(true);
+    private static final int[][] LEVEL = Arrays.stream(UP).filter(d -> d[1] == 0).toArray(int[][]::new);
     private static final int[][] FACES = {
             {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
     };
@@ -106,20 +107,22 @@ public final class TreeDetector {
     }
 
     private enum Kind {
-        LOG, LEAF, LOG_AND_LEAF, OTHER;
+        LOG, LEAF, LOG_AND_LEAF, FOREIGN_LOG, SOIL, OTHER;
 
-        boolean isLog() { return this == LOG || this == LOG_AND_LEAF; }
+        boolean isLog() { return this == LOG || this == LOG_AND_LEAF || this == FOREIGN_LOG; }
     }
 
     /** Shared by branch, leaf and border checks for one species during one search. */
     private static final class Scan {
         private final Access world;
         private final Definition definition;
+        private final Set<String> soil;
         private final Map<Pos, Kind> known = new HashMap<>();
 
-        Scan(Access world, Definition definition) {
+        Scan(Access world, Definition definition, Set<String> soil) {
             this.world = world;
             this.definition = definition;
+            this.soil = soil;
         }
 
         Kind kind(Pos pos) {
@@ -133,10 +136,54 @@ public final class TreeDetector {
                     if (!world.placed(pos)) result = leaf ? Kind.LOG_AND_LEAF : Kind.LOG;
                 } else if (leaf) {
                     result = Kind.LEAF;
+                } else if (soil.contains(type)) {
+                    result = Kind.SOIL;
                 }
             }
             known.put(pos, result);
             return result;
+        }
+
+        // A touching trunk continues below the cut or rests on soil. Stop at
+        // our base plane, keeping the actual height of any higher ground.
+        Pos columnBase(Pos log, int minY, Set<Pos> logs) {
+            Pos bottom = log;
+            while (true) {
+                Pos below = bottom.add(0, -1, 0);
+                Kind support = kind(below);
+                if (support == Kind.SOIL) {
+                    // A single log on a slope can be part of a horizontal branch.
+                    if (bottom.y == log.y && !kind(log.add(0, 1, 0)).isLog()) return null;
+                    break;
+                }
+                if (!support.isLog() || logs.contains(below)) return null;
+                if (support == Kind.FOREIGN_LOG) return below;
+                if (below.y < minY) break;
+                bottom = below;
+            }
+            return bottom.y < minY ? new Pos(log.x, minY, log.z) : bottom;
+        }
+
+        // Keep a 2x2 trunk or wider structure intact. A high horizontal branch
+        // without support underneath must not connect two bases at the cut height.
+        Set<Pos> connectedBase(Pos root, double radiusSq, int maxLogs) {
+            Set<Pos> base = new HashSet<>();
+            ArrayDeque<Pos> queue = new ArrayDeque<>();
+            base.add(root);
+            queue.add(root);
+            while (!queue.isEmpty()) {
+                Pos p = queue.removeFirst();
+                for (int[] d : LEVEL) {
+                    Pos next = p.add(d[0], 0, d[2]);
+                    if (base.contains(next) || next.distanceSquared(root) > radiusSq || !kind(next).isLog()) continue;
+                    Kind below = kind(next.add(0, -1, 0));
+                    if (!below.isLog() && below != Kind.SOIL) continue;
+                    if (base.size() >= maxLogs) return null;
+                    base.add(next);
+                    queue.addLast(next);
+                }
+            }
+            return base;
         }
 
         void enqueueLeaf(Pos pos, Kind kind, Queue<Pos> queue) {
@@ -219,7 +266,11 @@ public final class TreeDetector {
 
         // 2. Collect branches within reach of the straight trunk
         double radiusSq = definition.branchRadius * definition.branchRadius * (options.upwards ? 1.0 : 1.5);
-        Scan scan = new Scan(world, definition);
+        Scan scan = new Scan(world, definition, options.soil);
+        // Ordinarily each log exposes at most 26 neighbors. Refuse a dense
+        // structure if following its supporting columns would exceed that budget.
+        long maxBranchPositions = (long) options.maxLogs * ALL.length;
+        Set<Pos> base = null;
         List<Pos> branches = new ArrayList<>();
         ArrayDeque<Pos> queue = new ArrayDeque<>(logs);
         Set<Pos> visited = new HashSet<>(logs);
@@ -231,6 +282,18 @@ public final class TreeDetector {
                 if (!visited.add(next) || !scan.kind(next).isLog()) continue;
 
                 if (!nearTrunk(next, start, minY, maxY, radiusSq)) continue;
+                Pos support = scan.columnBase(next, minY, logs);
+                if (scan.known.size() > maxBranchPositions) return null;
+                if (support != null) {
+                    if (base == null) {
+                        base = scan.connectedBase(new Pos(start.x, minY, start.z), radiusSq, options.maxLogs);
+                        if (base == null) return null;
+                    }
+                    if (!base.contains(support)) {
+                        scan.known.put(next, Kind.FOREIGN_LOG);
+                        continue;
+                    }
+                }
                 if (logs.size() >= options.maxLogs) return null;
                 logs.add(next);
                 branches.add(next);

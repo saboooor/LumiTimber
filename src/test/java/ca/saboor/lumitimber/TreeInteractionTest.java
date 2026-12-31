@@ -73,18 +73,24 @@ class TreeInteractionTest {
         var air = mock(Block.class);
         when(air.getType()).thenReturn(Material.AIR);
         when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenReturn(air);
-        block(cut, 64, Material.OAK_LOG);
-        block(upper, 65, Material.OAK_LOG);
-        block(leaf, 66, Material.OAK_LEAVES);
-        block(snow, 67, Material.SNOW);
+        block(cut, 0, 64, Material.OAK_LOG);
+        block(upper, 0, 65, Material.OAK_LOG);
+        block(leaf, 0, 66, Material.OAK_LEAVES);
+        block(snow, 0, 67, Material.SNOW);
     }
 
-    private void block(Block block, int y, Material type) {
+    private void block(Block block, int x, int y, Material type) {
         when(block.getType()).thenReturn(type);
+        when(block.getX()).thenReturn(x);
         when(block.getY()).thenReturn(y);
         when(block.getWorld()).thenReturn(world);
         when(block.getChunk()).thenReturn(chunk);
-        when(world.getBlockAt(0, y, 0)).thenReturn(block);
+        when(world.getBlockAt(x, y, 0)).thenReturn(block);
+        var data = mock(BlockData.class);
+        when(block.getBlockData()).thenReturn(data);
+        when(data.clone()).thenReturn(data);
+        when(data.matches(data)).thenReturn(true);
+        when(block.getLocation()).thenReturn(new Location(world, x, y, 0));
     }
 
     private void prepareChop() {
@@ -95,14 +101,6 @@ class TreeInteractionTest {
         when(player.hasPermission("lumitimber.chop")).thenReturn(true);
         when(player.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
         when(player.getLocation()).thenReturn(new Location(world, 2, 64, 0));
-        for (Block block : List.of(cut, upper, leaf, snow)) {
-            var data = mock(BlockData.class);
-            when(block.getBlockData()).thenReturn(data);
-            when(data.clone()).thenReturn(data);
-            when(data.matches(data)).thenReturn(true);
-            Location location = new Location(world, 0, block.getY(), 0);
-            when(block.getLocation()).thenReturn(location);
-        }
     }
 
     @Test
@@ -159,8 +157,37 @@ class TreeInteractionTest {
         when(inventory.getItemInMainHand()).thenReturn(tool);
         when(inventory.getItem(0)).thenReturn(tool);
         when(tool.clone()).thenReturn(tool);
-        when(tool.damage(2, player)).thenReturn(tool);
+        when(tool.damage(anyInt(), eq(player))).thenReturn(tool);
         return tool;
+    }
+
+    @Test
+    void inspectionProtectionAndToolCostExcludeTheNeighborAcrossABranch() {
+        var branch = mock(Block.class);
+        block(branch, 1, 65, Material.OAK_LOG);
+        var neighbor = new Block[6];
+        for (int i = 0; i < neighbor.length; i++) {
+            neighbor[i] = mock(Block.class);
+            block(neighbor[i], 2, 63 + i, i == neighbor.length - 1 ? Material.OAK_LEAVES : Material.OAK_LOG);
+        }
+
+        String result = inspect();
+        assertTrue(result.contains("Logs 3 | Canopy 1 | Attachments 1 | Total blocks 5"), result);
+        assertTrue(result.contains("Base tool cost 3"), result);
+        verify(events, never()).callEvent(any());
+
+        var tool = prepareTool();
+        plugin.onChop(new BlockBreakEvent(cut, player));
+        var checks = ArgumentCaptor.forClass(BlockBreakEvent.class);
+        verify(events, times(4)).callEvent(checks.capture());
+        assertTrue(checks.getAllValues().stream().map(BlockBreakEvent::getBlock).toList()
+                .containsAll(List.of(upper, branch, leaf, snow)));
+        verify(tool).damage(3, player);
+        for (var block : List.of(cut, upper, branch, leaf, snow)) verify(block).setType(Material.AIR, false);
+        for (var block : neighbor) {
+            verify(block, never()).setType(any(), anyBoolean());
+            verify(block, never()).getDrops(tool, player);
+        }
     }
 
     @Test

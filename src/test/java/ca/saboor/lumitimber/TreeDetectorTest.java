@@ -197,6 +197,121 @@ class TreeDetectorTest {
         return world;
     }
 
+    private MockWorld touchingOaks(int neighborBase) {
+        MockWorld world = tallOak();
+        world.set(0, 63, 0, "DIRT");
+        for (int x = 1; x <= 3; x++) world.set(x, 68, 0, "OAK_LOG");
+        world.set(4, neighborBase - 1, 0, "GRASS_BLOCK");
+        for (int y = neighborBase; y <= 72; y++) world.set(4, y, 0, "OAK_LOG");
+        for (int z = 1; z <= 5; z++) world.set(4, 72, z, "OAK_LEAVES");
+        return world;
+    }
+
+    @Test
+    void aBranchTouchingAnotherTrunkDoesNotTakeItsLogsOrCrown() {
+        var cut = new TreeDetector.Pos(0, 64, 0);
+        for (int base : new int[]{62, 64, 66}) {
+            var world = touchingOaks(base);
+            for (boolean upwards : new boolean[]{true, false}) {
+                var options = new TreeDetector.Options(150, 5, upwards, true, false, defaultOptions.soil());
+                var tree = detector.detect(world, cut, definitions, options);
+                assertNotNull(tree);
+                assertEquals(12, tree.logs().size(), "Nine trunk logs and three branch logs");
+                assertTrue(tree.logs().contains(new TreeDetector.Pos(3, 68, 0)));
+                assertTrue(tree.logs().stream().noneMatch(p -> p.x() == 4));
+                assertEquals(5, tree.leaves().size());
+                assertEquals(tree, detector.detectDomino(world, cut.add(0, 6, 0), definitions, options));
+            }
+        }
+    }
+
+    @Test
+    void aNeighborDoesNotCountAgainstTheLogBudget() {
+        var world = touchingOaks(64);
+        var cut = new TreeDetector.Pos(0, 64, 0);
+        var exact = new TreeDetector.Options(12, 5, true, true, false, defaultOptions.soil());
+        assertNotNull(detector.detect(world, cut, definitions, exact));
+    }
+
+    @Test
+    void aContinuousWallCannotBeSplitToBypassTheLogLimit() {
+        var world = tallOak();
+        for (int x = 0; x < 3; x++) {
+            world.set(x, 63, 0, "DIRT");
+            for (int y = 64; y <= 72; y++) world.set(x, y, 0, "OAK_LOG");
+        }
+        var limit = new TreeDetector.Options(18, 5, true, true, false, defaultOptions.soil());
+        assertNull(detector.detect(world, new TreeDetector.Pos(0, 64, 0), definitions, limit));
+        assertNull(detector.detect(world, new TreeDetector.Pos(0, 66, 0), definitions, limit));
+    }
+
+    @Test
+    void aPlayerPlacedLogCannotConnectTheBasesAcrossAGap() {
+        var world = touchingOaks(64);
+        for (int x = 1; x <= 3; x++) {
+            world.set(x, 64, 0, "OAK_LOG");
+            world.set(x, 63, 0, "DIRT");
+        }
+        world.setPlaced(2, 64, 0, true);
+        var tree = detector.detect(world, new TreeDetector.Pos(0, 64, 0), definitions, defaultOptions);
+        assertNotNull(tree);
+        assertTrue(tree.logs().contains(new TreeDetector.Pos(1, 64, 0)));
+        assertFalse(tree.logs().contains(new TreeDetector.Pos(2, 64, 0)));
+        assertTrue(tree.logs().stream().noneMatch(p -> p.x() == 4));
+    }
+
+    @Test
+    void aNeighborsCrownCannotQualifyABareTree() {
+        var world = touchingOaks(64);
+        for (int z = 1; z <= 5; z++) world.set(0, 72, z, "AIR");
+        assertNull(detector.detect(world, new TreeDetector.Pos(0, 64, 0), definitions, defaultOptions));
+    }
+
+    @Test
+    void aHighCutKeepsAnUprightBranchWithoutAContinuousSupportBelowIt() {
+        var world = touchingOaks(64);
+        world.set(2, 69, 0, "OAK_LOG");
+        world.set(2, 70, 0, "OAK_LOG");
+        world.set(2, 66, 0, "OAK_LOG"); // Air at y=67 separates this from the branch.
+        var tree = detector.detect(world, new TreeDetector.Pos(0, 68, 0), definitions, defaultOptions);
+        assertNotNull(tree);
+        assertEquals(10, tree.logs().size());
+        assertTrue(tree.logs().contains(new TreeDetector.Pos(2, 70, 0)));
+        assertTrue(tree.logs().stream().noneMatch(p -> p.x() == 4 || p.y() < 68));
+    }
+
+    @Test
+    void logsUnderTheSoilDoNotJoinAnElevatedTrunkToTheBase() {
+        var world = touchingOaks(66);
+        for (int x = 1; x <= 4; x++) {
+            world.set(x, 64, 0, "OAK_LOG");
+            world.set(x, 63, 0, "DIRT");
+        }
+        var tree = detector.detect(world, new TreeDetector.Pos(0, 64, 0), definitions, defaultOptions);
+        assertNotNull(tree);
+        assertTrue(tree.logs().contains(new TreeDetector.Pos(4, 64, 0)));
+        assertTrue(tree.logs().stream().noneMatch(p -> p.x() == 4 && p.y() >= 66));
+    }
+
+    @Test
+    void squareTrunksStillShareTheirBaseAndRespectTheCutRequirement() {
+        var world = tallOak();
+        var strict = new TreeDetector.Options(150, 5, true, true, true, defaultOptions.soil());
+        for (int x = -1; x <= 0; x++) {
+            for (int z = -1; z <= 0; z++) {
+                world.set(x, 63, z, "DIRT");
+                for (int y = 64; y <= 72; y++) world.set(x, y, z, "OAK_LOG");
+            }
+        }
+        for (int x = -1; x <= 0; x++) {
+            for (int z = -1; z <= 0; z++) {
+                var cut = new TreeDetector.Pos(x, 64, z);
+                assertEquals(36, detector.detect(world, cut, definitions, defaultOptions).logs().size());
+                assertNull(detector.detect(world, cut, definitions, strict));
+            }
+        }
+    }
+
     @Test
     void highDominoStrikeFindsRootWhilePlayerCutLeavesStump() {
         MockWorld world = tallOak();
