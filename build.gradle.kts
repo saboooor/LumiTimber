@@ -13,7 +13,7 @@ dependencies {
     testImplementation("io.papermc.paper:paper-api:26.3-rc-3.build.1-alpha")
     testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("org.mockito:mockito-core:5.23.0")
+    testImplementation("org.mockito:mockito-core:5.25.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
